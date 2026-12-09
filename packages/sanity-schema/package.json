@@ -1,0 +1,19 @@
+{
+  "name": "@aeo-seo-toolkit/sanity-schema",
+  "version": "1.0.0",
+  "description": "A small, generic Sanity content schema (post, category, topicCluster) that matches what aeo-seo-toolkit writes.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "dependencies": {
+    "@sanity/types": "5.11.0"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "foundations": {
+    "brandName": "Brewline",
+    "domain": "brewline.example",
+    "about": "Brewline makes compact home espresso machines and a bean subscription for people who want café-quality coffee without a café-sized budget.",
+    "voice": "Warm, practical, a little nerdy. Explains the why behind a recommendation, names trade-offs, never hypes."
+  },
+  "contentTypes": {
+    "general": [
+      "Open with the direct answer in the first two sentences.",
+      "Name specific products, numbers and ranges; avoid vague superlatives.",
+      "End with what to do next.",
+      "Say where a competitor is the better choice for the reader."
+    ],
+    "formattingRules": [
+      "Use markdown headers (## for H2, ### for H3).",
+      "One H1 only: the title.",
+      "Use a table when comparing three or more options.",
+      "Keep paragraphs under five lines."
+    ]
+  },
+  "writingRules": {
+    "seo": [
+      "Title: primary keyword, under 60 characters.",
+      "Meta description: 140-155 characters, includes the keyword and a reason to click.",
+      "Use the question as an H2 when answering a People-Also-Ask style query."
+    ],
+    "tone": [
+      "Write like a barista who has read the manuals.",
+      "Prefer concrete numbers (9 bar, 93°C, 18 g) over adjectives."
+    ],
+    "compliance": [
+      "Do not invent specs, prices or availability.",
+      "Do not claim health benefits.",
+      "Only compare against products you can cite."
+    ]
+  },
+  "audiences": {
+    "primary": "Home coffee drinkers upgrading from capsules or a drip machine, budget $300-$900."
+  }
+}

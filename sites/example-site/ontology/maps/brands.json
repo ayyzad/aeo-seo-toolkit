@@ -1,0 +1,88 @@
+{
+  "brands": [
+    {
+      "slug": "brewline",
+      "name": "Brewline",
+      "role": "own",
+      "aliases": [
+        "brewline",
+        "brewline espresso",
+        "brewline.example"
+      ],
+      "domains": [
+        "brewline.example"
+      ],
+      "notConfusedWith": [
+        {
+          "name": "Brew Line (a pub chain)",
+          "terms": [
+            "pub",
+            "brewery",
+            "craft beer",
+            "ale"
+          ],
+          "domains": [
+            "brewline-pubs.example"
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "steamwell",
+      "name": "Steamwell",
+      "role": "competitor",
+      "aliases": [
+        "steamwell",
+        "steam well"
+      ],
+      "domains": [
+        "steamwell.example"
+      ]
+    },
+    {
+      "slug": "cuppa-and-co",
+      "name": "Cuppa & Co",
+      "role": "competitor",
+      "aliases": [
+        "cuppa & co",
+        "cuppa and co",
+        "cuppa"
+      ],
+      "domains": [
+        "cuppaco.example"
+      ],
+      "ambiguousWords": [
+        "cuppa"
+      ],
+      "contextWords": [
+        "coffee",
+        "espresso",
+        "grinder",
+        "machine",
+        "barista"
+      ]
+    },
+    {
+      "slug": "grindhouse",
+      "name": "Grindhouse",
+      "role": "competitor",
+      "aliases": [
+        "grindhouse",
+        "grind house"
+      ],
+      "domains": [
+        "grindhouse.example"
+      ],
+      "ambiguousWords": [
+        "grindhouse"
+      ],
+      "contextWords": [
+        "coffee",
+        "espresso",
+        "grinder",
+        "machine",
+        "barista"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "themes": [
+    {
+      "code": "machines",
+      "label": "Espresso machines",
+      "patterns": [
+        "espresso machine",
+        "coffee machine",
+        "home espresso"
+      ]
+    },
+    {
+      "code": "grinders",
+      "label": "Grinders",
+      "patterns": [
+        "grinder",
+        "grind size",
+        "burr"
+      ]
+    },
+    {
+      "code": "technique",
+      "label": "Technique",
+      "patterns": [
+        "pre-infusion",
+        "tamp",
+        "dose",
+        "extraction",
+        "sour",
+        "bitter"
+      ]
+    },
+    {
+      "code": "beans",
+      "label": "Beans and subscriptions",
+      "patterns": [
+        "beans",
+        "subscription",
+        "roast"
+      ]
+    }
+  ]
+}

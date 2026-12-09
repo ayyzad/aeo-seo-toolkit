@@ -1,0 +1,35 @@
+{
+  "notes": "Intent groups: what the asker wants. `value` is how much a click on this intent is worth to the business (high | medium | low).",
+  "intents": [
+    {
+      "id": "best-espresso-machine-by-budget",
+      "label": "Best espresso machine for a budget",
+      "value": "high"
+    },
+    {
+      "id": "machines-with-built-in-grinder",
+      "label": "Machines with a built-in grinder",
+      "value": "high"
+    },
+    {
+      "id": "compare-brewline-with-competitors",
+      "label": "Brewline versus a competitor",
+      "value": "high"
+    },
+    {
+      "id": "fix-bad-tasting-espresso",
+      "label": "Fix sour or bitter espresso",
+      "value": "medium"
+    },
+    {
+      "id": "espresso-basics",
+      "label": "Espresso basics and terms",
+      "value": "low"
+    },
+    {
+      "id": "machine-maintenance",
+      "label": "Descaling and maintenance",
+      "value": "low"
+    }
+  ]
+}

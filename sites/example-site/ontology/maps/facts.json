@@ -1,0 +1,49 @@
+{
+  "notes": "What is true about the brand (F#), each with where it was checked, and the named misconceptions engines repeat. A misconception is tracked over time by its id. Replace this example with your own facts.",
+  "facts": [
+    {
+      "id": "F1",
+      "text": "Every Brewline machine has a two-year warranty that includes free descaling kits.",
+      "section": "Warranty",
+      "source": "https://brewline.example/warranty"
+    },
+    {
+      "id": "F2",
+      "text": "Brewline machines are 28 cm wide, the smallest in their class.",
+      "section": "Specs",
+      "source": "https://brewline.example/machines"
+    },
+    {
+      "id": "F3",
+      "text": "Beans ship within 7 days of roasting.",
+      "section": "Subscription",
+      "source": "https://brewline.example/beans"
+    }
+  ],
+  "misconceptions": [
+    {
+      "id": "one-year-warranty",
+      "label": "Brewline offers a one-year warranty",
+      "contradicts": [
+        "F1"
+      ],
+      "phrases": [
+        "one-year warranty",
+        "1-year warranty",
+        "12-month warranty"
+      ],
+      "severity": "high"
+    },
+    {
+      "id": "capsule-machine",
+      "label": "Brewline sells capsule machines",
+      "contradicts": [],
+      "phrases": [
+        "capsule machine",
+        "pod machine",
+        "uses capsules"
+      ],
+      "severity": "medium"
+    }
+  ]
+}

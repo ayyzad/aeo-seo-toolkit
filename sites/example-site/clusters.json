@@ -1,0 +1,24 @@
+[
+  {
+    "id": "choosing-an-espresso-machine",
+    "title": "Choosing a Home Espresso Machine",
+    "shortTitle": "Choosing a machine",
+    "targetKeyword": "best home espresso machine",
+    "description": "How to pick a machine by budget, counter space and skill: boilers, pressure, grinders, and what is worth paying for.",
+    "hubSlug": null,
+    "spokes": [],
+    "status": "planning",
+    "category": "guides"
+  },
+  {
+    "id": "espresso-technique",
+    "title": "Espresso Technique for Beginners",
+    "shortTitle": "Technique",
+    "targetKeyword": "how to make espresso at home",
+    "description": "Dose, grind, tamp, time: the handful of variables that decide whether a shot is sour, bitter or right.",
+    "hubSlug": null,
+    "spokes": [],
+    "status": "planning",
+    "category": "guides"
+  }
+]

@@ -1,0 +1,196 @@
+// Shared pieces for the AEO proof: keys, Claude, Firecrawl, URL handling. Node 22. Keys come
+// from the repo's .env (pass --env to use another file).
+
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import Anthropic from "@anthropic-ai/sdk";
+
+export const arg = (name, fallback) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i > -1 ? process.argv[i + 1] : fallback;
+};
+export const flag = (name) => process.argv.includes(`--${name}`);
+
+export const ENGINE = join(dirname(fileURLToPath(import.meta.url)), "../..");
+const envPath = arg("env", join(ENGINE, ".env"));
+const fileEnv = existsSync(envPath)
+  ? Object.fromEntries(
+      readFileSync(envPath, "utf8")
+        .split("\n")
+        .filter((l) => /^[A-Z0-9_]+=/.test(l))
+        .map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1).replace(/^["']|["']$/g, "")]),
+    )
+  : {};
+/** Keys from .env, with shell exports winning. A missing .env is fine: the keys may all be exported. */
+export const ENV = { ...fileEnv, ...Object.fromEntries(Object.entries(process.env).filter(([k, v]) => /^[A-Z0-9_]+$/.test(k) && v)) };
+
+export const MODELS = { fast: "claude-haiku-5-5", judge: "claude-sonnet-5-5", writer: "claude-opus-5-5" };
+const claude = new Anthropic({ apiKey: ENV.ANTHROPIC_API_KEY });
+export const usage = { calls: 0, input: 0, output: 0, cacheRead: 0, byModel: {} };
+
+/** One Claude call that must return JSON. `cached` is a stable prefix marked for prompt caching. */
+export async function askJson({ model, system, cached, user, maxTokens = 4000 }) {
+  const sys = cached
+    ? [{ type: "text", text: cached, cache_control: { type: "ephemeral" } }, { type: "text", text: system }]
+    : system;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      const res = await claude.messages.create({ model, max_tokens: maxTokens, system: sys, messages: [{ role: "user", content: user }] });
+      const u = res.usage ?? {};
+      usage.calls++;
+      usage.input += u.input_tokens ?? 0;
+      usage.output += u.output_tokens ?? 0;
+      usage.cacheRead += u.cache_read_input_tokens ?? 0;
+      const m = (usage.byModel[model] ??= { calls: 0, input: 0, output: 0, cacheRead: 0 });
+      m.calls++;
+      m.input += u.input_tokens ?? 0;
+      m.output += u.output_tokens ?? 0;
+      m.cacheRead += u.cache_read_input_tokens ?? 0;
+      if (res.stop_reason === "max_tokens") throw new Error(`truncated at ${maxTokens}`);
+      const text = res.content.filter((b) => b.type === "text").map((b) => b.text).join("");
+      const parsed = parseJson(text);
+      if (parsed !== undefined) return parsed;
+      throw new Error("no JSON in reply");
+    } catch (e) {
+      const status = e?.status;
+      if (attempt === 3 || (status && status < 500 && status !== 429)) throw e;
+      await sleep(2000 * (attempt + 1));
+    }
+  }
+}
+
+export function parseJson(text) {
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  for (const c of [fenced?.[1], text.slice(text.search(/[[{]/)), text]) {
+    if (!c) continue;
+    try {
+      return JSON.parse(c.trim());
+    } catch {}
+    // Trim trailing prose after the last closing bracket.
+    const end = Math.max(c.lastIndexOf("}"), c.lastIndexOf("]"));
+    try {
+      return JSON.parse(c.slice(0, end + 1).trim());
+    } catch {}
+  }
+  return undefined;
+}
+
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Run `fn` over `items` with at most `n` in flight; keeps order. */
+export async function pool(items, n, fn) {
+  const out = new Array(items.length);
+  let i = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(n, items.length) }, async () => {
+      while (i < items.length) {
+        const k = i++;
+        out[k] = await fn(items[k], k);
+      }
+    }),
+  );
+  return out;
+}
+
+// ---- Firecrawl ------------------------------------------------------------------------
+export const firecrawlCredits = { used: 0 };
+
+async function firecrawl(body) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const res = await fetch("https://api.firecrawl.dev/v2/scrape", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${ENV.FIRECRAWL_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (res.status === 429 || res.status >= 500) {
+      await sleep(3000 * (attempt + 1));
+      continue;
+    }
+    const json = await res.json().catch(() => null);
+    const used = json?.data?.metadata?.creditsUsed ?? json?.data?.creditsCost ?? json?.creditsUsed;
+    if (typeof used === "number") firecrawlCredits.used += used;
+    return { ok: res.ok, status: res.status, json };
+  }
+  return { ok: false, status: 0, json: null };
+}
+
+/** Page markdown (1 credit; proxy "stealth" for sites that refuse the basic fetch, more credits). */
+export async function scrapeMarkdown(url, { proxy } = {}) {
+  const r = await firecrawl({ url, formats: ["markdown"], onlyMainContent: true, maxAge: 86_400_000, ...(proxy ? { proxy } : {}) });
+  return r.ok ? { markdown: r.json?.data?.markdown ?? "", title: r.json?.data?.metadata?.title ?? "" } : { error: r.status, markdown: "" };
+}
+
+/**
+ * A Reddit thread's status and comments, through Firecrawl's library (1–2 credits).
+ * Reddit refuses direct requests. Returns { archived, locked, createdAt, comments, text } or { error }.
+ */
+export async function redditThread(url) {
+  const r = await firecrawl({ alexandria: [{ provider: "scrapecreators", capability: "reddit/post-comments", options: { url, trim: true } }] });
+  const d = r.json?.data?.alexandria?.[0]?.data;
+  if (!d?.post) return { error: r.status || "no post" };
+  const texts = [];
+  const walk = (cs) => {
+    for (const c of cs ?? []) {
+      if (c.body) texts.push(c.body);
+      walk(c.replies?.items);
+    }
+  };
+  walk(d.comments);
+  return {
+    archived: !!d.post.archived,
+    locked: !!d.post.locked,
+    createdAt: d.post.created_utc ? new Date(d.post.created_utc * 1000).toISOString().slice(0, 10) : null,
+    comments: d.post.num_comments ?? null,
+    title: d.post.title ?? "",
+    text: [d.post.title, d.post.selftext, ...texts].filter(Boolean).join("\n"),
+  };
+}
+
+/**
+ * Up to 10 consumer-app answer calls in one request, through Firecrawl's library (Cloro provider,
+ * 5 Firecrawl credits per answer). Returns one result per call, in order.
+ */
+export async function cloro(calls) {
+  const r = await firecrawl({ alexandria: calls.map((c) => ({ provider: "cloro", capability: c.capability, options: c.options })) });
+  const results = r.json?.data?.alexandria ?? [];
+  return calls.map((_, i) => results[i] ?? { error: r.status, body: r.json });
+}
+
+// ---- URLs -----------------------------------------------------------------------------
+export function normUrl(u) {
+  try {
+    const x = new URL(u.trim());
+    x.hash = "";
+    for (const k of [...x.searchParams.keys()]) if (/^(utm_|ref$|via$|srsltid|gclid|fbclid|ct$|pt$|platform$)/i.test(k)) x.searchParams.delete(k);
+    const host = x.hostname.replace(/^www\./, "").toLowerCase();
+    const path = x.pathname.replace(/\/+$/, "") || "";
+    const q = x.searchParams.toString();
+    return `https://${host}${path}${q ? `?${q}` : ""}`;
+  } catch {
+    return u;
+  }
+}
+export const hostOf = (u) => {
+  try {
+    return new URL(u).hostname.replace(/^www\./, "").toLowerCase();
+  } catch {
+    return "";
+  }
+};
+
+const COMMUNITY_HOSTS = ["reddit.com", "youtube.com", "youtu.be", "quora.com", "tiktok.com", "facebook.com", "instagram.com", "x.com", "twitter.com", "medium.com", "substack.com", "threads.net"];
+
+/**
+ * own | own_listing | competitor | community | third_party.
+ * ownHosts and competitorHosts come from the site's brands (site-profile.mjs); ownListing is an
+ * optional pattern for a third-party page that lists our product (a marketplace page).
+ */
+export function classify(url, ownHosts = [], competitorHosts = [], ownListing = null) {
+  const h = hostOf(url);
+  if (ownHosts.some((o) => h === o || h.endsWith(`.${o}`))) return "own";
+  if (ownListing?.test(url)) return "own_listing";
+  if (competitorHosts.some((c) => h === c || h.endsWith(`.${c}`))) return "competitor";
+  if (COMMUNITY_HOSTS.some((c) => h === c || h.endsWith(`.${c}`))) return "community";
+  return "third_party";
+}

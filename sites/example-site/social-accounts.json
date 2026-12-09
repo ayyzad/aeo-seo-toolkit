@@ -1,0 +1,9 @@
+{
+  "resultsLimit": 20,
+  "accounts": [
+    { "id": "steamwell-instagram", "role": "competitor", "platform": "instagram", "username": "steamwell_coffee", "brand": "Steamwell" },
+    { "id": "steamwell-tiktok", "role": "competitor", "platform": "tiktok", "username": "steamwell_coffee", "brand": "Steamwell" },
+    { "id": "cuppaco-instagram", "role": "competitor", "platform": "instagram", "username": "cuppaco_home", "brand": "Cuppa & Co" },
+    { "id": "grindhouse-tiktok", "role": "competitor", "platform": "tiktok", "username": "grindhouse_coffee", "brand": "Grindhouse" }
+  ]
+}

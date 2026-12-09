@@ -1,0 +1,10 @@
+{
+  "maxAdsPerAdvertiser": 20,
+  "country": "US",
+  "advertisers": [
+    { "id": "steamwell", "name": "Steamwell", "role": "competitor", "metaSearch": "Steamwell", "googleSearch": "Steamwell", "domains": ["steamwell.example"] },
+    { "id": "cuppa-and-co", "name": "Cuppa & Co", "role": "competitor", "metaSearch": "Cuppa & Co", "googleSearch": "Cuppa & Co", "domains": ["cuppaco.example"], "urlHints": ["com.cuppaco.shop"] },
+    { "id": "grindhouse", "name": "Grindhouse", "role": "competitor", "metaSearch": "Grindhouse coffee", "googleSearch": "Grindhouse coffee", "domains": ["grindhouse.example"] },
+    { "id": "brewline", "name": "Brewline", "role": "own", "enabled": false, "metaSearch": "Brewline", "googleSearch": "Brewline", "domains": ["brewline.example"] }
+  ]
+}

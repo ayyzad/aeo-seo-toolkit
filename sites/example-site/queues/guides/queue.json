@@ -1,0 +1,26 @@
+[
+  {
+    "contentType": "guides",
+    "clusterRole": "spoke",
+    "clusterId": "espresso-technique",
+    "keywords": "why does my espresso taste sour",
+    "questions": "Why does my espresso taste sour? How do I fix sour espresso? What grind size fixes sour shots?",
+    "topics": "Sour espresso: the four causes and the fix for each",
+    "audience": "consumer",
+    "fit": "core",
+    "tier": "P1",
+    "angle": "Most answers list causes; give the order to test them in."
+  },
+  {
+    "contentType": "guides",
+    "clusterRole": "spoke",
+    "clusterId": "choosing-an-espresso-machine",
+    "keywords": "best espresso machine under 500",
+    "questions": "What is the best espresso machine under $500? Is a $500 machine good enough?",
+    "topics": "The best espresso machines under $500, by kitchen size",
+    "audience": "consumer",
+    "fit": "core",
+    "tier": "P1",
+    "angle": "Rank by counter footprint, not just taste."
+  }
+]

@@ -1,0 +1,7 @@
+{
+  "note": "Expected quadrants for `prioritize`, per site, keyed by ledger action id (sites/<id>/actions.json). A label belongs here only when the call follows from a stated principle (the rules and quadrant definitions in priority.mjs), so the set tests that the prompt applies them, not one person's taste. Leave ambiguous actions out. Add a label when a person overrides the agent for a reason that should generalise; never to fix a one-off. Each entry: { \"id\": \"a-1234\", \"expect\": \"urgent-important | important-not-urgent | urgent-not-important | not-important-not-urgent\", \"why\": \"the principle it applies\" }. `results` holds a log of scored runs.",
+  "labels": {
+    "example-site": []
+  },
+  "results": []
+}

@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "name": "aeo-seo-decisions",
+  "description": "Multi-source SEO/AEO decision ontology: curated maps + seed snapshots → derived graph + opportunities",
+  "objectTypes": [
+    { "type": "Site", "idPrefix": "site:", "key": "siteId" },
+    { "type": "Brand", "idPrefix": "brand:", "key": "slug" },
+    { "type": "Page", "idPrefix": "page:", "key": "siteId + pageId" },
+    { "type": "Cluster", "idPrefix": "cluster:", "key": "siteId + clusterId" },
+    { "type": "Intent", "idPrefix": "intent:", "key": "queryId" },
+    { "type": "Theme", "idPrefix": "theme:", "key": "code" },
+    { "type": "ContentAsset", "idPrefix": "asset:", "key": "source + nativeId" },
+    { "type": "Observation", "idPrefix": "obs:", "key": "source + window + subject" },
+    { "type": "Opportunity", "idPrefix": "opp:", "key": "type + subject + window" },
+    { "type": "Facet", "idPrefix": "facet:", "key": "kind/value" },
+    { "type": "Channel", "idPrefix": "channel:", "key": "channel (attribution export pcn)" }
+  ],
+  "linkTypes": [
+    { "type": "childOf", "from": ["Page", "Cluster", "Channel"], "to": ["Cluster", "Site"] },
+    { "type": "ownedBy", "from": ["ContentAsset"], "to": ["Brand"] },
+    { "type": "aboutBrand", "from": ["ContentAsset", "Intent"], "to": ["Brand"] },
+    { "type": "expressesTheme", "from": ["ContentAsset", "Intent", "Page", "Observation"], "to": ["Theme"] },
+    { "type": "ranksFor", "from": ["Page"], "to": ["Intent"] },
+    { "type": "surfacesAs", "from": ["Intent"], "to": ["Theme"] },
+    { "type": "landsOn", "from": ["ContentAsset"], "to": ["Page"] },
+    { "type": "about", "from": ["Observation"], "to": ["Page", "Intent", "ContentAsset", "Brand", "Channel"] },
+    { "type": "supports", "from": ["Observation", "ContentAsset"], "to": ["Opportunity"] },
+    { "type": "targets", "from": ["Opportunity"], "to": ["Page", "Intent", "Cluster", "Theme", "Brand", "Channel"] },
+    { "type": "hasFacet", "from": ["*"], "to": ["Facet"] },
+    { "type": "candidateMatch", "from": ["ContentAsset"], "to": ["Brand", "Theme"] }
+  ],
+  "facetKinds": ["channel", "platform", "query_shape", "account_role", "cluster_role", "asset_kind"],
+  "opportunityTypes": [
+    "snippet-gap",
+    "content-gap",
+    "scale",
+    "ctr-waste",
+    "white-space-angle",
+    "community-pain",
+    "competitive-messaging",
+    "keyword-gap",
+    "aeo-gap",
+    "conversion-gap",
+    "channel-yield",
+    "thin"
+  ],
+  "matchPolicy": "certain-or-blank; candidateMatch never alone drives must-act opportunities",
+  "metricPolicy": "never merge gsc clicks with ga4 sessions into one field"
+}

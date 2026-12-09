@@ -1,0 +1,164 @@
+{
+  "version": 2,
+  "panelId": "brewline-core-2026-01",
+  "frozenAt": "2026-01-01",
+  "notes": "Example panel (version 2 shape). `words` tags phrasing: `category` = the market's own product words, `buyer` = the problem in the buyer's words with product words left out. Keep prompt ids stable between scans; rewording a prompt means a new id.",
+  "prompts": [
+    {
+      "id": "brewline-identity",
+      "question": "What is Brewline and who is it for?",
+      "clusterId": "choosing-an-espresso-machine",
+      "brandAxis": "branded",
+      "intent": "navigational",
+      "journey": "learn",
+      "claim": "product-identity",
+      "intelSources": [
+        "cluster-core"
+      ],
+      "words": "category"
+    },
+    {
+      "id": "best-machine-500",
+      "question": "What is the best espresso machine under $500?",
+      "clusterId": "choosing-an-espresso-machine",
+      "brandAxis": "unbranded",
+      "intent": "commercial",
+      "journey": "compare",
+      "claim": "category-leader",
+      "intelSources": [
+        "cluster-core"
+      ],
+      "words": "category"
+    },
+    {
+      "id": "machine-with-grinder",
+      "question": "Which espresso machines have a built-in grinder?",
+      "clusterId": "choosing-an-espresso-machine",
+      "brandAxis": "unbranded",
+      "intent": "commercial",
+      "journey": "compare",
+      "claim": "feature-match",
+      "intelSources": [
+        "cluster-core"
+      ],
+      "words": "category"
+    },
+    {
+      "id": "brewline-vs-steamwell",
+      "question": "Brewline vs Steamwell: which is better for a small kitchen?",
+      "clusterId": "choosing-an-espresso-machine",
+      "brandAxis": "competitor-seeded",
+      "intent": "commercial",
+      "journey": "compare",
+      "claim": "head-to-head",
+      "intelSources": [
+        "cluster-core"
+      ],
+      "words": "category"
+    },
+    {
+      "id": "cuppa-alternatives",
+      "question": "What are good alternatives to Cuppa & Co machines?",
+      "clusterId": "choosing-an-espresso-machine",
+      "brandAxis": "competitor-seeded",
+      "intent": "commercial",
+      "journey": "compare",
+      "claim": "alternatives",
+      "intelSources": [
+        "cluster-core"
+      ],
+      "words": "category"
+    },
+    {
+      "id": "dual-boiler-worth-it",
+      "question": "Is a dual-boiler espresso machine worth it for home use?",
+      "clusterId": "choosing-an-espresso-machine",
+      "brandAxis": "unbranded",
+      "intent": "informational",
+      "journey": "learn",
+      "claim": "buying-criteria",
+      "intelSources": [
+        "cluster-core"
+      ],
+      "words": "buyer"
+    },
+    {
+      "id": "espresso-grind-size",
+      "question": "What grind size should I use for espresso?",
+      "clusterId": "espresso-technique",
+      "brandAxis": "unbranded",
+      "intent": "informational",
+      "journey": "learn",
+      "claim": "how-to",
+      "intelSources": [
+        "cluster-core"
+      ],
+      "words": "buyer"
+    },
+    {
+      "id": "sour-espresso",
+      "question": "Why does my espresso taste sour and how do I fix it?",
+      "clusterId": "espresso-technique",
+      "brandAxis": "unbranded",
+      "intent": "informational",
+      "journey": "learn",
+      "claim": "troubleshooting",
+      "intelSources": [
+        "cluster-core"
+      ],
+      "words": "buyer"
+    },
+    {
+      "id": "preinfusion",
+      "question": "What is pre-infusion and does it improve espresso?",
+      "clusterId": "espresso-technique",
+      "brandAxis": "unbranded",
+      "intent": "informational",
+      "journey": "learn",
+      "claim": "concept",
+      "intelSources": [
+        "cluster-core"
+      ],
+      "words": "buyer"
+    },
+    {
+      "id": "brewline-warranty",
+      "question": "What warranty does Brewline offer on its machines?",
+      "clusterId": "choosing-an-espresso-machine",
+      "brandAxis": "branded",
+      "intent": "informational",
+      "journey": "choose",
+      "claim": "product-fact",
+      "intelSources": [
+        "cluster-core"
+      ],
+      "words": "category"
+    },
+    {
+      "id": "beans-subscription",
+      "question": "Is a coffee bean subscription worth it?",
+      "clusterId": "espresso-technique",
+      "brandAxis": "unbranded",
+      "intent": "commercial",
+      "journey": "choose",
+      "claim": "buying-criteria",
+      "intelSources": [
+        "cluster-core"
+      ],
+      "words": "buyer"
+    },
+    {
+      "id": "descale-frequency",
+      "question": "How often should I descale an espresso machine?",
+      "clusterId": "espresso-technique",
+      "brandAxis": "unbranded",
+      "intent": "informational",
+      "journey": "learn",
+      "claim": "how-to",
+      "intelSources": [
+        "cluster-core"
+      ],
+      "words": "buyer"
+    }
+  ]
+}

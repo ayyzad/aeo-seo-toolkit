@@ -1,0 +1,17 @@
+{
+  "notes": "Canonical page URLs and the URLs that redirect to them, so citations of an old URL count for the page.",
+  "pages": [
+    {
+      "canonical": "https://brewline.example/machines",
+      "aliases": [
+        "https://brewline.example/shop"
+      ],
+      "why": "redirect"
+    },
+    {
+      "canonical": "https://brewline.example/beans",
+      "aliases": [],
+      "why": ""
+    }
+  ]
+}

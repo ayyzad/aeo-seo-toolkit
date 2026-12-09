@@ -1,0 +1,51 @@
+{
+  "product": {
+    "name": "Brewline",
+    "tagline": "Café espresso at home.",
+    "description": "Compact 15-bar espresso machines with a built-in grinder, plus a monthly bean subscription.",
+    "keyFeatures": [
+      "Heats to brew temperature in under 30 seconds",
+      "Built-in conical burr grinder with 30 settings",
+      "Pre-infusion and a pressure gauge on every model",
+      "Bean subscription: two bags a month, roasted to order",
+      "Two-year warranty with free descaling kit"
+    ],
+    "differentiators": [
+      "Smallest footprint in its class (28 cm wide)",
+      "Parts are user-replaceable with a screwdriver",
+      "Beans are dated: roasted within 7 days of shipping"
+    ]
+  },
+  "contact": {
+    "supportEmail": "support@brewline.example"
+  },
+  "industryContext": {
+    "category": "Home espresso machines",
+    "revenueModel": "Machine sales plus a bean subscription",
+    "trends": [
+      "Capsule machines losing share to semi-automatic home espresso",
+      "Rising interest in pressure profiling and pre-infusion",
+      "Grinder quality is now the main buying criterion"
+    ]
+  },
+  "competitors": [
+    {
+      "name": "Steamwell",
+      "angle": "Premium dual-boiler machines, $1,500 and up"
+    },
+    {
+      "name": "Cuppa & Co",
+      "angle": "Entry-level capsule and pod machines"
+    },
+    {
+      "name": "Grindhouse",
+      "angle": "Grinder-first brand with a mid-range machine"
+    }
+  ],
+  "searchQueries": [
+    "best home espresso machine",
+    "espresso machine with grinder",
+    "how to make espresso at home",
+    "best espresso machine under 500"
+  ]
+}

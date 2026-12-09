@@ -1,0 +1,175 @@
+{
+  "notes": "Every tracked prompt. `id` never changes; reword = new id. `tier`: core = scanned often (the curated panel), full = scanned every couple of weeks, archived = kept only so old records resolve.",
+  "prompts": [
+    {
+      "id": "bl-p-fe87c4a",
+      "text": "What is Brewline and who is it for?",
+      "aliases": [],
+      "sources": {
+        "curated": "brewline-identity"
+      },
+      "intent": "espresso-basics",
+      "themes": [],
+      "tier": "core",
+      "premiseConflict": false,
+      "addedAt": "2026-01-01"
+    },
+    {
+      "id": "bl-p-1b7df41",
+      "text": "What is the best espresso machine under $500?",
+      "aliases": [],
+      "sources": {
+        "curated": "best-machine-500"
+      },
+      "intent": "best-espresso-machine-by-budget",
+      "themes": [
+        "machines"
+      ],
+      "tier": "core",
+      "premiseConflict": false,
+      "addedAt": "2026-01-01"
+    },
+    {
+      "id": "bl-p-0e3c231",
+      "text": "Which espresso machines have a built-in grinder?",
+      "aliases": [],
+      "sources": {
+        "curated": "machine-with-grinder"
+      },
+      "intent": "machines-with-built-in-grinder",
+      "themes": [
+        "machines",
+        "grinders"
+      ],
+      "tier": "core",
+      "premiseConflict": false,
+      "addedAt": "2026-01-01"
+    },
+    {
+      "id": "bl-p-a1fbce3",
+      "text": "Brewline vs Steamwell: which is better for a small kitchen?",
+      "aliases": [],
+      "sources": {
+        "curated": "brewline-vs-steamwell"
+      },
+      "intent": "compare-brewline-with-competitors",
+      "themes": [],
+      "tier": "core",
+      "premiseConflict": false,
+      "addedAt": "2026-01-01"
+    },
+    {
+      "id": "bl-p-02670fb",
+      "text": "What are good alternatives to Cuppa & Co machines?",
+      "aliases": [],
+      "sources": {
+        "curated": "cuppa-alternatives"
+      },
+      "intent": "compare-brewline-with-competitors",
+      "themes": [],
+      "tier": "core",
+      "premiseConflict": false,
+      "addedAt": "2026-01-01"
+    },
+    {
+      "id": "bl-p-cb0ed86",
+      "text": "Is a dual-boiler espresso machine worth it for home use?",
+      "aliases": [],
+      "sources": {
+        "curated": "dual-boiler-worth-it"
+      },
+      "intent": "espresso-basics",
+      "themes": [],
+      "tier": "core",
+      "premiseConflict": false,
+      "addedAt": "2026-01-01"
+    },
+    {
+      "id": "bl-p-78fcf1b",
+      "text": "What grind size should I use for espresso?",
+      "aliases": [],
+      "sources": {
+        "curated": "espresso-grind-size"
+      },
+      "intent": "espresso-basics",
+      "themes": [
+        "grinders",
+        "technique"
+      ],
+      "tier": "core",
+      "premiseConflict": false,
+      "addedAt": "2026-01-01"
+    },
+    {
+      "id": "bl-p-9265685",
+      "text": "Why does my espresso taste sour and how do I fix it?",
+      "aliases": [],
+      "sources": {
+        "curated": "sour-espresso"
+      },
+      "intent": "fix-bad-tasting-espresso",
+      "themes": [
+        "technique"
+      ],
+      "tier": "core",
+      "premiseConflict": false,
+      "addedAt": "2026-01-01"
+    },
+    {
+      "id": "bl-p-78e614a",
+      "text": "What is pre-infusion and does it improve espresso?",
+      "aliases": [],
+      "sources": {
+        "curated": "preinfusion"
+      },
+      "intent": "espresso-basics",
+      "themes": [
+        "technique"
+      ],
+      "tier": "core",
+      "premiseConflict": false,
+      "addedAt": "2026-01-01"
+    },
+    {
+      "id": "bl-p-7f7a07a",
+      "text": "What warranty does Brewline offer on its machines?",
+      "aliases": [],
+      "sources": {
+        "curated": "brewline-warranty"
+      },
+      "intent": "espresso-basics",
+      "themes": [],
+      "tier": "core",
+      "premiseConflict": false,
+      "addedAt": "2026-01-01"
+    },
+    {
+      "id": "bl-p-f747ede",
+      "text": "Is a coffee bean subscription worth it?",
+      "aliases": [],
+      "sources": {
+        "curated": "beans-subscription"
+      },
+      "intent": "espresso-basics",
+      "themes": [
+        "beans"
+      ],
+      "tier": "core",
+      "premiseConflict": false,
+      "addedAt": "2026-01-01"
+    },
+    {
+      "id": "bl-p-81b2539",
+      "text": "How often should I descale an espresso machine?",
+      "aliases": [],
+      "sources": {
+        "curated": "descale-frequency"
+      },
+      "intent": "machine-maintenance",
+      "themes": [],
+      "tier": "core",
+      "premiseConflict": false,
+      "addedAt": "2026-01-01"
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "_note": "Illustrative: one decision as written to sites/<id>/ontology/derived/decisions.json. Every decision carries its score, the evidence behind it, and the ledger's view of whether the work already exists.",
+  "id": "opp:aeo:accuracy:warranty-one-year",
+  "type": "aeo-gap",
+  "subjectId": "page:https://brewline.example/machines",
+  "title": "Engines say Brewline has a one-year warranty; it is two years",
+  "score": 86,
+  "action": "Add a warranty fact box to the machines page",
+  "reasons": [
+    "9 of 150 answers repeat the one-year claim",
+    "The claim contradicts fact F1 (high severity misconception: one-year-warranty)",
+    "The machines page is cited in 14 answers, so the fix is read by the engines that matter"
+  ],
+  "evidence": [
+    { "source": "aeo", "summary": "chatgpt 7, gemini 2 answers contain 'one-year warranty'" },
+    { "source": "map", "summary": "F1: two-year warranty, source https://brewline.example/warranty" }
+  ],
+  "themes": ["machines"],
+  "sources": ["aeo", "map"],
+  "kind": "page_edit",
+  "tactic": "fact-box",
+  "target": "https://brewline.example/machines",
+  "promptIds": ["bl-p-3fa91c2"],
+  "ledger": null
+}
