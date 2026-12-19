@@ -1,0 +1,87 @@
+{
+  "version": 2,
+  "about": "Search keywords placed in intent groups (decisions/ledger/keywords.mjs). fit: group | ours-no-group | off-topic. needsReview: the model was not sure. Edit by hand and set checkedBy; reruns keep checked entries.",
+  "keywords": [
+    {
+      "key": "500 best espresso machine under",
+      "keyword": "best espresso machine under 500",
+      "searchVolume": 2400,
+      "fit": "group",
+      "intent": "best-espresso-machine-by-budget",
+      "p": 0.94,
+      "reason": "classifier",
+      "at": "2026-12-01"
+    },
+    {
+      "key": "espresso grinder machine with",
+      "keyword": "espresso machine with grinder",
+      "searchVolume": 3600,
+      "fit": "group",
+      "intent": "machines-with-built-in-grinder",
+      "p": 0.92,
+      "reason": "classifier",
+      "at": "2026-12-01"
+    },
+    {
+      "key": "brewline steamwell vs",
+      "keyword": "brewline vs steamwell",
+      "searchVolume": 210,
+      "fit": "group",
+      "intent": "compare-brewline-with-competitors",
+      "p": 0.97,
+      "reason": "classifier",
+      "at": "2026-12-01"
+    },
+    {
+      "key": "espresso is my sour why",
+      "keyword": "why is my espresso sour",
+      "searchVolume": 1300,
+      "fit": "group",
+      "intent": "fix-bad-tasting-espresso",
+      "p": 0.88,
+      "reason": "classifier",
+      "at": "2026-12-01"
+    },
+    {
+      "key": "an descale espresso how machine to",
+      "keyword": "how to descale an espresso machine",
+      "searchVolume": 2900,
+      "fit": "group",
+      "intent": "machine-maintenance",
+      "p": 0.9,
+      "reason": "classifier",
+      "at": "2026-12-01"
+    },
+    {
+      "key": "brewline warranty",
+      "keyword": "brewline warranty",
+      "searchVolume": 90,
+      "fit": "ours-no-group",
+      "intent": null,
+      "p": 0.86,
+      "reason": "classifier",
+      "at": "2026-12-01"
+    },
+    {
+      "key": "espresso martini recipe",
+      "keyword": "espresso martini recipe",
+      "searchVolume": 18100,
+      "fit": "off-topic",
+      "intent": null,
+      "p": 0.95,
+      "reason": "classifier",
+      "at": "2026-12-01"
+    },
+    {
+      "key": "a bar enough espresso for is of pressure",
+      "keyword": "is a bar of pressure enough for espresso",
+      "searchVolume": 40,
+      "fit": "group",
+      "intent": "espresso-basics",
+      "p": 0.61,
+      "needsReview": true,
+      "reason": "classifier",
+      "at": "2026-12-01"
+    }
+  ]
+}

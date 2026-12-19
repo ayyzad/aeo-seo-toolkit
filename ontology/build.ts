@@ -13,7 +13,7 @@ import { listLoadedSeeds, loadSeedJson } from './load-seeds.js';
 import { checkInvariants } from './invariants.js';
 import { synthesizeDecisions } from '../decisions/rules/seo.js';
 import { foldKeywordGaps, mergeSameWork, synthesizeAeoDecisions, type AeoSeed } from '../decisions/rules/aeo.js';
-import { checkAgainstLedger } from '../decisions/ledger-check.js';
+import { checkAgainstLedger, type LedgerData } from '../decisions/ledger-check.js';
 import { loadCanonical } from './canonical.js';
 import { ingestSeoSnapshot } from './ingest/seo.js';
 import { ingestRedditSnapshot } from './ingest/reddit.js';
@@ -27,6 +27,8 @@ import type { IntelligenceReport, OntGraph } from './types.js';
 
 export interface BuildIntelligenceOptions {
   siteId: string;
+  /** The action ledger and its learnings, loaded from the database (decisions/ledger/store.mjs). */
+  ledger: LedgerData;
   /** When true, still build from maps if no seeds */
   allowEmptySeeds?: boolean;
 }
@@ -115,7 +117,7 @@ export function buildIntelligence(opts: BuildIntelligenceOptions): BuildIntellig
   const host = `https://${getSite(siteId).domain}`;
   // A keyword gap whose intent group already has a new page decided, or a cited page of ours, joins that work.
   const seoFolded = foldKeywordGaps(seoDecisions, aeoDecisions, aeo, canonical);
-  const { kept, suppressed } = checkAgainstLedger(siteId, [...seoFolded, ...aeoDecisions], graph, canonical, host);
+  const { kept, suppressed } = checkAgainstLedger(siteId, [...seoFolded, ...aeoDecisions], graph, canonical, host, opts.ledger);
   // SEO and AEO can land on the same work (a conversion gap and a rival-first page): one decision.
   const decisions = mergeSameWork(kept).sort((a, b) => b.score - a.score);
   inv = checkInvariants(graph);

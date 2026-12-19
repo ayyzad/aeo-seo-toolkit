@@ -26,6 +26,7 @@ describe("execution: where a page lives", () => {
 describe("execution: one category per action", () => {
   it("follows the tactic when the tactic decides it", () => {
     expect(run(act("outreach", "list-row-pitch", "https://coffeereview.example/x")).execution).toBe("agent-drafts-person-sends");
+    expect(run(act("outreach", "directory-listing", "https://directory.example")).execution).toBe("agent-drafts-person-sends");
     expect(run(act("community", "own-video", "https://youtube.com")).execution).toBe("manual");
     expect(run(act("technical", "indexing", "https://brewline.example/sitemap.xml")).execution).toBe("dashboard-api");
     expect(run(act("technical", "llms-txt", "https://brewline.example/llms.txt")).execution).toBe("code");

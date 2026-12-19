@@ -1,14 +1,11 @@
 /**
- * Every decision checked against the action ledger (sites/<site>/actions.json) and its learnings,
- * so the ontology never suggests work we already have, work whose result we are still waiting
+ * Every decision checked against the action ledger and its learnings (kept in Postgres; the caller
+ * loads them with decisions/ledger/store.mjs and passes them in, so this stays synchronous), so the ontology never suggests work we already have, work whose result we are still waiting
  * for, or a tactic that already failed on the same target.
  *
  * SEO decision types are mapped onto the ledger's vocabulary here so they can be compared and,
  * later, tracked: one vocabulary across SEO and AEO.
  */
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { getSiteDir } from '../shared/sites/registry.js';
 import { canonPage, isPageSubject, kindOf, subjectOf, type Canonical } from '../ontology/canonical.js';
 import type { Decision, OntGraph } from '../ontology/types.js';
 
@@ -27,7 +24,7 @@ export const SEO_TO_LEDGER: Record<string, { kind: string; tactic: string } | nu
   thin: null,
 };
 
-interface LedgerAction {
+export interface LedgerAction {
   id: string;
   subject?: string;
   originalTarget?: string | null;
@@ -41,20 +38,26 @@ interface LedgerAction {
   checks?: Array<{ due: string; verdict: string }>;
 }
 
+/** The ledger as loaded from the database: its actions and the tactic track record `learn` wrote. */
+export interface LedgerData {
+  actions: LedgerAction[];
+  learned: {
+    doNotRepeat?: Array<{ subject?: string; target: string | null; originalTarget?: string | null; kind: string; tactic: string | null }>;
+    tactics?: Array<{ tactic: string | null; worked: number; no_effect: number; worse: number }>;
+  } | null;
+}
+
 export function checkAgainstLedger(
   siteId: string,
   decisions: Decision[],
   graph: OntGraph,
   canonical: Canonical,
   host: string,
+  ledger: LedgerData = { actions: [], learned: null },
 ): { kept: Decision[]; suppressed: Array<{ decision: Decision; reason: string }> } {
-  const dir = getSiteDir(siteId);
-  const ledgerPath = resolve(dir, 'actions.json');
-  const actions: LedgerAction[] = existsSync(ledgerPath) ? JSON.parse(readFileSync(ledgerPath, 'utf8')).actions : [];
-  const learnedPath = resolve(dir, 'learnings.json');
-  const learned = existsSync(learnedPath) ? JSON.parse(readFileSync(learnedPath, 'utf8')) : {};
-  const doNotRepeat: Array<{ subject?: string; target: string | null; originalTarget?: string | null; kind: string; tactic: string | null }> = learned.doNotRepeat ?? [];
-  const tacticRecords: Array<{ tactic: string | null; worked: number; no_effect: number; worse: number }> = learned.tactics ?? [];
+  const actions = ledger.actions;
+  const doNotRepeat = ledger.learned?.doNotRepeat ?? [];
+  const tacticRecords = ledger.learned?.tactics ?? [];
   const subjectOfAction = (a: LedgerAction) => a.subject ?? subjectOf(canonical, a);
   const urlOf = new Map(graph.objects.filter((o) => o.type === 'Page').map((o) => [o.id, (o.props as Record<string, unknown>)?.url as string | undefined]));
   const today = new Date().toISOString().slice(0, 10);

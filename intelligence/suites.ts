@@ -365,7 +365,7 @@ export const SUITE_STEPS: readonly SuiteStepDef[] = [
     script: 'intelligence',
     from: 'free',
     cost: 'free',
-    why: 'ontology buildIntelligence — reads local snapshots only, no paid/LLM calls.',
+    why: 'ontology buildIntelligence — reads local snapshots and the action ledger (Neon); no paid/LLM calls.',
   },
 ];
 

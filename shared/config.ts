@@ -28,6 +28,9 @@ function loadEnv() {
       }
     }
   }
+  // Cloud sessions reserve ANTHROPIC_API_KEY for the session itself, so the toolkit's key is stored there as
+  // ENGINE_ANTHROPIC_API_KEY. When it is set it is the toolkit's key, whatever ANTHROPIC_API_KEY holds.
+  if (process.env.ENGINE_ANTHROPIC_API_KEY) process.env.ANTHROPIC_API_KEY = process.env.ENGINE_ANTHROPIC_API_KEY;
 }
 
 /**
@@ -108,7 +111,10 @@ export type EnvRequirement = {
 };
 
 export const ENV_REQUIREMENTS: EnvRequirement[] = [
-  { key: 'ANTHROPIC_API_KEY', domain: 'shared', required: true, description: 'Claude (pipeline, AEO gaps, hydrate, optimizers)' },
+  { key: 'ANTHROPIC_API_KEY', domain: 'shared', required: true, description: 'Claude (pipeline, AEO gaps, hydrate, optimizers); in a cloud session store it as ENGINE_ANTHROPIC_API_KEY' },
+  { key: 'CLAUDE_VIA_AI_GATEWAY', domain: 'shared', required: false, description: 'Set to 1 to send every Claude call through Vercel AI Gateway instead of the Anthropic key' },
+  { key: 'AI_GATEWAY_API_KEY', domain: 'shared', required: false, description: 'AI Gateway key (or VERCEL_AI_GATEWAY_KEY); in a cloud environment hold it as a network secret instead' },
+  { key: 'DATABASE_URL', domain: 'shared', required: true, description: 'Postgres (Neon) connection string: the action ledger, its history and every scan result live there' },
   { key: 'SERPER_API_KEY', domain: 'blog', required: true, description: 'Google SERP (research + hydrate coverage)' },
   { key: 'FIRECRAWL_API_KEY', domain: 'blog', required: true, description: 'Web scraping (research, verify, AEO sources)' },
   { key: 'GOOGLE_CLOUD_API_KEY', domain: 'shared', required: false, description: 'Gemini through its developer API (only for aeo-monitor; the Firecrawl collection does not need it)' },
@@ -118,6 +124,7 @@ export const ENV_REQUIREMENTS: EnvRequirement[] = [
   { key: 'OPENAI_API_KEY', domain: 'intelligence', required: false, description: 'ChatGPT through its developer API (only for aeo-monitor)' },
   { key: 'PERPLEXITY_API_KEY', domain: 'intelligence', required: false, description: 'Adds Perplexity to the answer collection (aeo-analyze / aeo-collect); not on Cloro' },
   { key: 'GSC_CREDENTIALS_PATH', domain: 'intelligence', required: false, description: 'Path to GSC service-account JSON (also used for GA4 if GA4_CREDENTIALS_PATH unset)' },
+  { key: 'GOOGLE_CREDENTIALS_JSON', domain: 'intelligence', required: false, description: 'The service-account JSON itself (raw or base64), for cloud sessions with no key file; used when no credentials path is set' },
   { key: 'GA4_CREDENTIALS_PATH', domain: 'intelligence', required: false, description: 'Optional override SA JSON for GA4 (defaults to GSC_CREDENTIALS_PATH)' },
   { key: 'APIFY_TOKEN', domain: 'intelligence', required: false, description: 'Apify API token (transport for the Reddit scraper, the competitor ads libraries and competitor social posts)' },
   { key: 'EXA_API_KEY', domain: 'blog', required: false, description: 'Semantic search / claim verification' },

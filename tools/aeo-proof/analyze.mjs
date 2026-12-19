@@ -19,6 +19,7 @@ import { gunzipSync } from "node:zlib";
 import { join } from "node:path";
 import { ENGINE, MODELS, arg, askJson, firecrawlCredits, flag, hostOf, normUrl, pool, scrapeMarkdown, usage } from "./lib.mjs";
 import { TACTICS, loadLedger } from "../../decisions/ledger/ledger.mjs";
+import { loadLearnings } from "../../decisions/ledger/store.mjs";
 import { buildSeed, writeSeed } from "./seed.mjs";
 import { addListFit, checkPages, liveTargetsOf } from "./live-check.mjs";
 import { canonBrand, canonEngine, canonPage, canonPrompt, loadCanonical, matchMisconceptions } from "../../ontology/canonical";
@@ -235,7 +236,7 @@ save("claims.json", claims.map((c) => ({ ...c, engines: [...c.engines], cited: [
 // today's page. --fresh-pages ignores the cache.
 const pageCacheFile = join(ENGINE, "sites", arg("site", "example-site"), "aeo-runs", "page-checks.json");
 const pageCache = existsSync(pageCacheFile) ? JSON.parse(readFileSync(pageCacheFile, "utf8")) : {};
-const pitched = new Set(loadLedger(join(ENGINE, "sites", arg("site", "example-site"))).actions.filter((x) => x.kind === "outreach" && ["sent", "verified", "done"].includes(x.status)).map((x) => x.target));
+const pitched = new Set((await loadLedger(arg("site", "example-site"))).actions.filter((x) => x.kind === "outreach" && ["sent", "verified", "done"].includes(x.status)).map((x) => x.target));
 const PAGE_DAYS = 14;
 const fresh = (l) => l?.page_kind && l.checkedAt && (Date.now() - Date.parse(l.checkedAt)) / 864e5 <= PAGE_DAYS;
 const targets = liveTargetsOf(pages, answers.length);
@@ -385,9 +386,8 @@ Return {"actions":[...]} only.`;
 const kinds = ["outreach", "community", "page_edit", "accuracy", "new_page", "technical"];
 // What the ledger already knows: open work, failures not to repeat, tactic records.
 const ledgerSite = arg("site", "example-site");
-const ledger = loadLedger(join(ENGINE, "sites", ledgerSite));
-const learningsFile = join(ENGINE, "sites", ledgerSite, "learnings.json");
-const learned = existsSync(learningsFile) ? JSON.parse(readFileSync(learningsFile, "utf8")) : null;
+const ledger = await loadLedger(ledgerSite);
+const learned = await loadLearnings(ledgerSite);
 const ledgerBrief = JSON.stringify({
   openOrShipped: ledger.actions.filter((a) => !["dismissed", "superseded"].includes(a.status)).map((a) => ({ kind: a.kind, tactic: a.tactic, target: a.target, title: a.title.slice(0, 100), status: a.status, outcome: a.outcome })).slice(0, 150),
   doNotRepeat: learned?.doNotRepeat ?? [],

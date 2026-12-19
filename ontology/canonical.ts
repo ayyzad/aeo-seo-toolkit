@@ -41,7 +41,7 @@ export type EngineId = keyof typeof ENGINES;
  * on whatever page it sits.
  */
 export const TACTICS = {
-  outreach: ['list-row-pitch', 'review-request', 'guest-content'],
+  outreach: ['list-row-pitch', 'review-request', 'guest-content', 'directory-listing'],
   community: ['disclosed-reply', 'creator-pitch', 'own-video'],
   page_edit: ['direct-answer-opener', 'comparison-table', 'faq-entry', 'section-expansion', 'schema-markup', 'internal-links'],
   new_page: ['alternatives-page', 'best-of-list', 'comparison-page', 'explainer', 'data-page'],

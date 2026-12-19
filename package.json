@@ -74,9 +74,11 @@
     "aeo-collect": "tsx tools/aeo-proof/collect.mjs"
   },
   "dependencies": {
+    "@aeo-seo-toolkit/sanity-schema": "*",
     "@anthropic-ai/sdk": "0.110.0",
     "@google/genai": "1.41.0",
     "@inquirer/prompts": "8.3.2",
+    "@neondatabase/serverless": "1.2.2",
     "@portabletext/block-tools": "5.0.2",
     "@sanity/client": "7.15.0",
     "@sanity/schema": "5.11.0",
@@ -95,8 +97,7 @@
     "openai": "6.27.0",
     "ora": "8.2.0",
     "slugify": "1.6.6",
-    "yargs": "17.7.2",
-    "@aeo-seo-toolkit/sanity-schema": "*"
+    "yargs": "17.7.2"
   },
   "devDependencies": {
     "@types/better-sqlite3": "7.6.13",
