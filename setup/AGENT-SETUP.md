@@ -30,6 +30,12 @@ Compare `displayName` and `about` with what the site says about itself. Fix them
 what the business sells and to whom (replace any `TODO:` text). Add any other spelling of the name to
 `analytics.brandTerms` (lowercase). Report both final values first in your summary: the person confirms them.
 
+Then set `siteType` (see `docs/business-types.md`): `local` for a business people visit or call, with a `local`
+block (address, city and phone copied exactly from the site's contact page, plus 3-6 `mapsQueries`); `store` for an
+online shop, with a `store` block (`productPages` if the product URLs do not contain `/products/`, plus 3-6
+`shoppingQueries`); otherwise leave it out. Never guess an address or phone: if the site does not show them, leave
+`siteType` out and say so in your summary.
+
 ### 3. `brand-kit.json` and `knowledge-base.json`
 Start from the copies already in the site folder (they are the example's) and **replace every value**.
 - `brand-kit.json`: `foundations` (brandName, domain, about, voice), `contentTypes.general` and `formattingRules`, `writingRules` (seo, tone, compliance), `audiences.primary`. Voice and tone come from how the site actually writes.
@@ -51,7 +57,8 @@ Write 60-130 questions a real person would type into ChatGPT, Gemini or Claude a
 - ~50% **unbranded** buying and category questions ("best X for Y", "which X has Z", price-range questions);
 - ~20% **competitor** questions ("<brand> vs <competitor>", "alternatives to <competitor>");
 - ~15% **how-to and learn** questions the business could answer with an article.
-Vary phrasing and specificity; use the vocabulary buyers use, not the company's jargon. Never reword a question once written (a rewording is a new id).
+Vary phrasing and specificity; use the vocabulary buyers use, not the company's jargon. For a `local` or `store`
+site, shift the mix as `docs/business-types.md` describes (area names, opening hours, prices, delivery and returns). Never reword a question once written (a rewording is a new id).
 
 Write it twice, consistently:
 - `aeo-curated-queries.json`: the panel the monitor scans. Pick the 30-60 most valuable questions. Fields per prompt: `id` (kebab-case, stable), `question`, `clusterId` (a cluster from step 8), `brandAxis` (`branded` | `unbranded` | `competitor-seeded`), `intent` (`informational` | `commercial` | `transactional` | `navigational`), `journey` (`learn` | `compare` | `choose`), `claim` (a short kebab-case label for what a good answer must establish, e.g. `product-identity`, `competitive-compare`, `feature-match`, `how-to`), `words` (`category` = the market's own product words, `buyer` = the problem in the buyer's words with product words left out; tag the unbranded prompts, roughly half each), `intelSources: ["cluster-core"]`. The file is `{ "version": 2, "panelId": "<site>-core-<yyyy-mm>", "frozenAt": "<today>", "notes": "...", "prompts": [...] }`.

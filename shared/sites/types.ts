@@ -142,4 +142,40 @@ export interface SiteConfig {
    * `output.kind` (see shared/content/publish.ts).
    */
   publish?: PublishFunction;
+  /**
+   * What kind of business this is (docs/business-types.md). It switches on the optional sources that fit:
+   * `local` adds local-presence (name, address and phone on your pages; the map pack), `store` adds
+   * store-presence (schema.org Product data on product pages; shopping results). `app` is a website with an
+   * app; its App Store and Singular connectors still run only when their keys are set. Default `website`.
+   */
+  siteType?: SiteType;
+  /** Local businesses: the details every page and listing should show the same way. */
+  local?: LocalConfig;
+  /** Online stores: which product pages to check and which shopping questions to track. */
+  store?: StoreConfig;
+}
+
+export type SiteType = 'website' | 'app' | 'local' | 'store';
+
+export interface LocalConfig {
+  /** The business name as listings show it; default: displayName. */
+  name?: string;
+  /** Street address, one line, as the business writes it ("12 Harbour St, Suite 4"). */
+  address: string;
+  city: string;
+  region?: string;
+  postalCode?: string;
+  /** Phone number in any format; compared on its digits. */
+  phone: string;
+  /** Searches whose map results should show the business ("espresso repair near me", "coffee shop in Leith"). */
+  mapsQueries?: string[];
+  /** Pages expected to carry the address and phone (paths or URLs); default: the home page plus pages.json entries whose path mentions contact, about, location or visit. */
+  napPages?: string[];
+}
+
+export interface StoreConfig {
+  /** Product pages to check (paths or URLs); default: pages.json entries whose path has /product or /products/. */
+  productPages?: string[];
+  /** Shopping searches whose product results should show the store ("compact espresso machine under 500"). */
+  shoppingQueries?: string[];
 }

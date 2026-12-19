@@ -47,6 +47,10 @@ export type OpportunityType =
   | 'conversion-gap'
   /** A channel whose visitors convert at a rate that clears the site's: grow it. */
   | 'channel-yield'
+  /** Local business: name, address or phone that differ between pages, missing local data, or absent from the map pack. */
+  | 'local-gap'
+  /** Online store: product pages without the product data shopping results and AI answers read, or absent from product results. */
+  | 'product-gap'
   | 'thin';
 
 export type MetricSource =
@@ -65,6 +69,10 @@ export type MetricSource =
   /** A storefront or marketplace listing's own metrics (taps, views). */
   | 'app-store'
   | 'map'
+  /** The site's own pages, read directly (local NAP, product markup). */
+  | 'site'
+  /** Search results: the map pack, shopping results. */
+  | 'serp'
   | 'derived';
 
 export interface OntObject {

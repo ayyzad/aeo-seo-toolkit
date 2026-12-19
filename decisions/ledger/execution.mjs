@@ -37,6 +37,8 @@ const BY_TACTIC = {
   redirect: "code",
   "crawler-access": "code",
   "schema-markup": "code",
+  // A Merchant Center (or marketplace) product feed: settings in an outside service.
+  "product-feed": "dashboard-api",
 };
 
 const hostOf = (url) => {

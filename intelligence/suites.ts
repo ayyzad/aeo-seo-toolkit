@@ -33,6 +33,8 @@
  * duplicate check-meta/check-content), intel-act (plan it yourself after).
  */
 
+import type { SiteType } from '../shared/sites/types.js';
+
 export const SUITE_IDS = ['free', 'search', 'market', 'full-suite'] as const;
 export type SuiteId = (typeof SUITE_IDS)[number];
 
@@ -113,6 +115,8 @@ export interface SuiteStepDef {
    * keys are missing is SKIPPED (shown with the reason), never run and never failed.
    */
   requiresEnv?: string[];
+  /** Run only for these SiteConfig.siteType values (local-presence for 'local', store-presence for 'store'). */
+  siteTypes?: SiteType[];
 }
 
 export interface ResolvedStep {
@@ -233,6 +237,20 @@ export const SUITE_STEPS: readonly SuiteStepDef[] = [
     cost: 'free',
     why: 'GSC URL Inspection API (url-inspection.ts) + optional live fetch --agent-check. Quota, not a paid third party.',
     args: ['--agent-check'],
+  },
+  {
+    script: 'local-presence',
+    from: 'free',
+    cost: 'free',
+    why: 'Plain fetch of the site\'s own pages: name, address and phone on each, and the LocalBusiness markup (shared/local/nap.ts). Local businesses only (siteType "local"). Ontology seed (local-snapshots).',
+    siteTypes: ['local'],
+  },
+  {
+    script: 'store-presence',
+    from: 'free',
+    cost: 'free',
+    why: 'Plain fetch of the product pages: schema.org Product and Offer data (shared/store/product.ts). Online stores only (siteType "store"). Ontology seed (store-snapshots).',
+    siteTypes: ['store'],
   },
   {
     script: 'page-meta',
@@ -401,6 +419,8 @@ function applyUpgrade(def: SuiteStepDef, suite: SuiteId): Pick<ResolvedStep, 'ar
 
 export interface ResolveSuiteOptions {
   aeoEnabled?: boolean;
+  /** SiteConfig.siteType; steps limited to other types are skipped. Default 'website'. */
+  siteType?: SiteType;
   /** Environment used to check `requiresEnv`. Defaults to process.env. */
   env?: Record<string, string | undefined>;
   only?: string[];
@@ -428,7 +448,9 @@ export function resolveSuite(suite: SuiteId, opts: ResolveSuiteOptions = {}): Re
       requiresAeo: Boolean(def.requiresAeo),
       requiresEnv: def.requiresEnv ?? [],
     };
-    if (step.requiresAeo && !aeoEnabled) {
+    if (def.siteTypes && !def.siteTypes.includes(opts.siteType ?? 'website')) {
+      step.skipReason = `only for ${def.siteTypes.join(' or ')} sites (siteType)`;
+    } else if (step.requiresAeo && !aeoEnabled) {
       step.skipReason = 'AEO paused for this site';
     } else {
       const missing = step.requiresEnv.filter((name) => !env[name]?.trim());

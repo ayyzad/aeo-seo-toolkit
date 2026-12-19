@@ -43,6 +43,8 @@
     "cannibalization": "tsx intelligence/commands/cannibalization.ts",
     "link-audit": "tsx intelligence/commands/link-audit.ts",
     "indexation": "tsx shared/with-site-data.ts intelligence/commands/indexation.ts",
+    "local-presence": "tsx shared/with-site-data.ts intelligence/commands/local-presence.ts",
+    "store-presence": "tsx shared/with-site-data.ts intelligence/commands/store-presence.ts",
     "page-meta": "tsx intelligence/commands/page-meta.ts",
     "serp-check": "tsx shared/with-site-data.ts intelligence/commands/serp-check.ts",
     "decay": "tsx intelligence/commands/decay.ts",

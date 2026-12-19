@@ -7,11 +7,15 @@ import type { CompetitorContentSnapshot } from '../shared/competitor-content/typ
 import type { KeywordIntelSnapshot } from '../shared/keyword-intel/types.js';
 import type { AdsIntelSnapshot } from '../shared/ads-intel/types.js';
 import type { SocialSnapshot } from '../shared/social/types.js';
+import type { LocalSnapshot } from '../shared/local/types.js';
+import type { StoreSnapshot } from '../shared/store/types.js';
 import { GraphBuilder } from './graph.js';
 import { loadOntologyMaps, seedMapObjects } from './maps.js';
 import { listLoadedSeeds, loadSeedJson } from './load-seeds.js';
 import { checkInvariants } from './invariants.js';
 import { synthesizeDecisions } from '../decisions/rules/seo.js';
+import { synthesizeLocalDecisions } from '../decisions/rules/local.js';
+import { synthesizeStoreDecisions } from '../decisions/rules/store.js';
 import { foldKeywordGaps, mergeSameWork, synthesizeAeoDecisions, type AeoSeed } from '../decisions/rules/aeo.js';
 import { checkAgainstLedger, type LedgerData } from '../decisions/ledger-check.js';
 import { loadCanonical } from './canonical.js';
@@ -23,6 +27,8 @@ import { ingestSingularSnapshot, type SingularSeed } from './ingest/singular.js'
 import { ingestAppStoreSnapshot, type AppStoreSeedShape } from './ingest/app-store.js';
 import { ingestAdsSnapshot } from './ingest/ads.js';
 import { ingestSocialSnapshot } from './ingest/social.js';
+import { ingestLocalSnapshot } from './ingest/local.js';
+import { ingestStoreSnapshot } from './ingest/store.js';
 import type { IntelligenceReport, OntGraph } from './types.js';
 
 export interface BuildIntelligenceOptions {
@@ -83,6 +89,14 @@ export function buildIntelligence(opts: BuildIntelligenceOptions): BuildIntellig
   const social = loadSeedJson<SocialSnapshot>(siteId, 'social');
   if (social) ingestSocialSnapshot(g, siteId, social, maps);
 
+  // Business-type sources (SiteConfig.siteType): a local business's NAP and map results, a store's product data
+  // and shopping results. Present only when `npm run local-presence` / `store-presence` has run for the site.
+  const local = loadSeedJson<LocalSnapshot>(siteId, 'local');
+  if (local) ingestLocalSnapshot(g, siteId, local, maps);
+
+  const store = loadSeedJson<StoreSnapshot>(siteId, 'store');
+  if (store) ingestStoreSnapshot(g, siteId, store, maps);
+
   // Pre-check before opportunities (opportunities add objects)
   let inv = checkInvariants(g.build());
   if (inv.errors.length) {
@@ -102,7 +116,11 @@ export function buildIntelligence(opts: BuildIntelligenceOptions): BuildIntellig
     }
   }
 
-  const seoDecisions = synthesizeDecisions(g, siteId, windowId);
+  const seoDecisions = [
+    ...synthesizeDecisions(g, siteId, windowId),
+    ...(local ? synthesizeLocalDecisions(g, local.meta.window.id) : []),
+    ...(store ? synthesizeStoreDecisions(g, store.meta.window.id) : []),
+  ];
 
   // AEO: what AI answers show, as decisions in the ledger's vocabulary.
   const canonical = loadCanonical(siteId);

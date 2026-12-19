@@ -276,3 +276,14 @@ describe('coverage vs package.json', () => {
     expect(pkg.scripts['intel:free-plus']).toMatch(/--suite free-plus\b/);
   });
 });
+
+describe('business-type steps', () => {
+  it('runs local-presence and store-presence only for their site type', () => {
+    expect(scriptsOf('free')).not.toContain('local-presence');
+    expect(scriptsOf('free')).not.toContain('store-presence');
+    const local = resolveSuite('free', { env: {}, siteType: 'local' });
+    expect(local.find((s) => s.script === 'local-presence')!.skipReason).toBeUndefined();
+    expect(local.find((s) => s.script === 'store-presence')!.skipReason).toMatch(/only for store/);
+    expect(resolveSuite('free', { env: {}, siteType: 'store' }).find((s) => s.script === 'store-presence')!.skipReason).toBeUndefined();
+  });
+});
