@@ -31,7 +31,12 @@ function databaseUrl() {
 }
 
 let client;
-const sql = () => (client ??= neon(databaseUrl()));
+let injected = null;
+const sql = () => injected ?? (client ??= neon(databaseUrl()));
+/** Tests only: run every statement through `fn(text, params)` (a node-postgres pool) instead of Neon's HTTP driver. */
+export function useQuery(fn) {
+  injected = fn ? { query: fn } : null;
+}
 /** One statement against the same database, for code that keeps its own table in it. */
 export const query = (text, params) => sql().query(text, params);
 
@@ -125,4 +130,10 @@ export async function applySchema(file) {
   if (buf.trim()) parts.push(buf.trim());
   for (const p of parts) await sql().query(p);
   return parts.length;
+}
+
+/** The readable notes `learn` wrote beside the track record (what learnings.md held), or null. */
+export async function loadLearningsMarkdown(site) {
+  const rows = await sql().query("select md from ledger_learnings where site = $1", [site]);
+  return rows[0]?.md ?? null;
 }
