@@ -38,7 +38,7 @@ command wrote after. A fresh clone starts with the whole history; nothing a paid
 - Nothing merges. A pull never replaces a file changed here; a push never replaces a row another machine
   changed. Both name the file and leave it; `--force` picks a side.
 - `SITE_DATA=off npm run …` runs on local files only. Calling a script with `npx tsx` directly skips the sync.
-- `latest.json` pointers stay local: they are rewritten every run.
+- `latest.json` pointers sync too: they are the seeds `npm run intelligence` reads.
 
 ## Read it as files
 

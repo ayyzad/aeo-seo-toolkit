@@ -9,7 +9,8 @@
  *   npm run data -- export --site <id> --out <dir> [--format json|md]
  *
  * Which files count as run data is DATA_DIRS below. Inputs edited by hand (site config, brand kit, question panel,
- * ontology maps, clusters, queues) stay in git. `latest.json` pointers stay local: they are rewritten every run and derivable.
+ * ontology maps, clusters, queues) stay in git. `latest.json` pointers sync like any other file: they are the seeds
+ * the ontology reads.
  *
  * Per file, nothing merges. sites/<site>/.data-sync.json remembers the hash of each file as this machine last
  * pulled or pushed it. A pull refuses to replace a file changed here since then; a push refuses to replace a row
@@ -27,7 +28,9 @@ import { optional } from './config.js';
 
 /** Folders under sites/<site>/ whose files are run data. A trailing `*` matches any folder with that ending. */
 export const DATA_DIRS = ['aeo-runs', 'aeo-scans', 'aeo-reports', 'research', '*-snapshots'] as const;
-const SKIP_FILES = new Set(['latest.json', '.DS_Store']);
+// latest.json pointers are run data too: they are the seeds `npm run intelligence` reads, and a fresh clone
+// that pulled only the dated files would build an empty graph.
+const SKIP_FILES = new Set(['.DS_Store']);
 const MANIFEST = '.data-sync.json';
 
 export const siteDirFor = (site: string, root = process.cwd()) => resolve(root, 'sites', site);

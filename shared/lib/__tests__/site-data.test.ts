@@ -17,13 +17,15 @@ describe('isDataPath', () => {
     expect(isDataPath('keyword-intel-snapshots/2026-09-14.json')).toBe(true);
     expect(isDataPath('app-store-snapshots/2026-10-20.json')).toBe(true);
   });
-  it('leaves hand-edited inputs, latest.json pointers and loose files in git', () => {
+  it('takes the latest.json seeds the ontology reads', () => {
+    expect(isDataPath('seo-snapshots/latest.json')).toBe(true);
+    expect(isDataPath('aeo-runs/latest.json')).toBe(true);
+  });
+  it('leaves hand-edited inputs and loose files in git', () => {
     expect(isDataPath('ontology/maps/brands.json')).toBe(false);
     expect(isDataPath('aeo-curated-queries.json')).toBe(false);
     expect(isDataPath('queues/default.json')).toBe(false);
     expect(isDataPath('ontology/derived/graph.json')).toBe(false);
-    expect(isDataPath('seo-snapshots/latest.json')).toBe(false);
-    expect(isDataPath('aeo-runs/latest.json')).toBe(false);
     expect(isDataPath('seo-snapshots/x.json.tmp')).toBe(false);
     expect(isDataPath('aeo-runs/../brand-kit.json')).toBe(false);
   });
@@ -40,7 +42,7 @@ describe('listLocalFiles and listSiteIds', () => {
     writeFileSync(join(site, 'aeo-runs/2026-12-01-cloro/run.json'), '{}');
     writeFileSync(join(site, 'ontology/maps/brands.json'), '[]');
     mkdirSync(join(root, 'sites', 'not-a-site'));
-    expect(listLocalFiles(site)).toEqual(['aeo-runs/2026-12-01-cloro/run.json', 'seo-snapshots/2026-12-01.json']);
+    expect(listLocalFiles(site)).toEqual(['aeo-runs/2026-12-01-cloro/run.json', 'seo-snapshots/2026-12-01.json', 'seo-snapshots/latest.json']);
     expect(listSiteIds(root)).toEqual(['demo']);
   });
 });

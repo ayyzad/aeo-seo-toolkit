@@ -90,14 +90,14 @@ d("Postgres stores", () => {
       writeFileSync(join(a.site, "aeo-runs", "2026-12-01", "answers.jsonl.gz"), Buffer.from([0x1f, 0x8b, 1, 2, 3]));
       writeFileSync(join(a.site, "brand-kit.json"), "{}");
       const pushed = await sd.push("demo", { root: a.root, query });
-      expect(pushed.wrote.sort()).toEqual(["aeo-runs/2026-12-01/answers.jsonl.gz", "seo-snapshots/2026-12-01.json"]);
+      expect(pushed.wrote.sort()).toEqual(["aeo-runs/2026-12-01/answers.jsonl.gz", "seo-snapshots/2026-12-01.json", "seo-snapshots/latest.json"]);
 
       const b = mk();
       const pulled = await sd.pull("demo", { root: b.root, query });
-      expect(pulled.wrote.length).toBe(2);
+      expect(pulled.wrote.length).toBe(3);
       expect(readFileSync(join(b.site, "seo-snapshots", "2026-12-01.json"), "utf8")).toBe('{"clicks":1}');
       expect([...readFileSync(join(b.site, "aeo-runs", "2026-12-01", "answers.jsonl.gz"))]).toEqual([0x1f, 0x8b, 1, 2, 3]);
-      expect(existsSync(join(b.site, "seo-snapshots", "latest.json"))).toBe(false);
+      expect(existsSync(join(b.site, "seo-snapshots", "latest.json"))).toBe(true);
       expect(existsSync(join(b.site, "brand-kit.json"))).toBe(false);
 
       // b changes the file and pushes; a changed it too: a's push is refused, a's pull leaves a's copy alone.
@@ -112,7 +112,7 @@ d("Postgres stores", () => {
       // --force on pull takes Neon's copy.
       await sd.pull("demo", { root: a.root, query, force: true });
       expect(readFileSync(join(a.site, "seo-snapshots", "2026-12-01.json"), "utf8")).toBe('{"clicks":2}');
-      expect((await sd.status("demo", { root: a.root, query })).same).toBe(2);
+      expect((await sd.status("demo", { root: a.root, query })).same).toBe(3);
       for (const x of [a, b]) rmSync(x.root, { recursive: true, force: true });
     });
   });
