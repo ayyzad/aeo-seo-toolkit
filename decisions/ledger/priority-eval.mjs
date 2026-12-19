@@ -13,6 +13,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ENGINE, MODELS, arg, askJson, usage } from "../../tools/aeo-proof/lib.mjs";
 import { PRIORITIES, VARIANTS, judge } from "./priority.mjs";
+import { loadLearnings, loadLedger } from "./store.mjs";
 
 const site = arg("site");
 if (!site) throw new Error("--site is required");
@@ -22,7 +23,8 @@ const runs = Number(arg("runs", "1"));
 const OPEN = ["suggested", "in_progress", "sent"];
 const today = new Date().toISOString().slice(0, 10);
 
-const ledger = JSON.parse(readFileSync(join(siteDir, "actions.json"), "utf8"));
+const ledger = await loadLedger(site);
+const learnings = await loadLearnings(site);
 const open = ledger.actions.filter((a) => OPEN.includes(a.status));
 const labels = JSON.parse(readFileSync(join(ENGINE, "decisions/ledger/priority-eval.json"), "utf8")).labels[site] ?? [];
 const byId = new Map(open.map((a) => [a.id, a]));
@@ -33,7 +35,7 @@ const scored = labels.filter((l) => byId.has(l.id));
 const jobs = variants.flatMap((v) => Array.from({ length: runs }, (_, run) => ({ v, run })));
 const results = await Promise.all(
   jobs.map(async ({ v, run }) => {
-    const out = await judge({ askJson, model: MODELS.judge, site, siteDir, today, todo: open, open: [], variant: v });
+    const out = await judge({ askJson, model: MODELS.judge, site, siteDir, learnings, today, todo: open, open: [], variant: v });
     return { variant: v, run, out: new Map(out.map((x) => [x.id, x])) };
   }),
 );

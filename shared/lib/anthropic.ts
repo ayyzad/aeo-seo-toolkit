@@ -1,12 +1,12 @@
-import Anthropic from '@anthropic-ai/sdk';
-import { getConfig } from '../config.js';
+import type Anthropic from '@anthropic-ai/sdk';
 import { recordLlmUsage } from '../db.js';
+import { createClaudeClient, routeModel } from './claude-client.js';
 
 let _client: Anthropic | null = null;
 
 function getClient(): Anthropic {
   if (!_client) {
-    _client = new Anthropic({ apiKey: getConfig().anthropic.apiKey });
+    _client = createClaudeClient();
   }
   return _client;
 }
@@ -71,7 +71,7 @@ export async function askClaude(
     : systemPrompt;
   const model = options?.model ?? SONNET_MODEL;
   const response = await client.messages.create({
-    model,
+    model: routeModel(model),
     max_tokens: options?.maxTokens ?? 8192,
     ...(NO_SAMPLING_PARAMS.has(model) ? {} : { temperature: options?.temperature ?? 0.7 }),
     system,

@@ -12,9 +12,7 @@ export type SeedName =
   | 'singular'
   | 'app-store'
   /** The latest AEO analysis (tools/aeo-proof/analyze.mjs), on canonical ids. */
-  | 'aeo'
-  /** The action ledger: what was tried, what is open, and how it turned out. */
-  | 'ledger';
+  | 'aeo';
 
 const SEED_PATHS: Record<SeedName, string> = {
   seo: 'seo-snapshots/latest.json',
@@ -26,7 +24,6 @@ const SEED_PATHS: Record<SeedName, string> = {
   singular: 'singular-snapshots/latest.json',
   'app-store': 'app-store-snapshots/latest.json',
   aeo: 'aeo-runs/latest.json',
-  ledger: 'actions.json',
 };
 
 export function loadSeedJson<T = unknown>(siteId: string, name: SeedName): T | null {

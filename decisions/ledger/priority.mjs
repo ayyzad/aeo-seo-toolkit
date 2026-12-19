@@ -7,7 +7,7 @@
 //    or sent for the action (its brief, draft or change), with the sentence around each, so a pitch
 //    that told editors "a one-year warranty" is seen as spreading the claim we are trying to remove.
 //  - facts and intent value from the site's registry (ontology/maps/facts.json, intents.json).
-//  - the tactic track record from learnings.json.
+//  - the tactic track record (`learn`'s output, from the database).
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -66,11 +66,10 @@ export function ownTextClaims(a, misconceptions) {
   return hits;
 }
 
-export function loadContext(siteDir) {
+export function loadContext(siteDir, learn = null) {
   const read = (f) => (existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : null);
   const facts = read(join(siteDir, "ontology", "maps", "facts.json")) ?? {};
   const intents = read(join(siteDir, "ontology", "maps", "intents.json"));
-  const learn = read(join(siteDir, "learnings.json"));
   return {
     facts: (facts.facts ?? []).map((f) => `${f.id}: ${f.text ?? f.statement ?? f.label}`),
     misconceptions: facts.misconceptions ?? [],
@@ -150,8 +149,8 @@ export const quadrantOf = (importance, urgency) => (importance >= 4 ? (urgency >
  * Judge `todo` (open actions) with the given variant. `open` is every open action, for the context
  * list. Returns [{id, priority, rank?, importance?, urgency?, reason}].
  */
-export async function judge({ askJson, model, site, siteDir, today, todo, open, variant = DEFAULT_VARIANT }) {
-  const ctx = loadContext(siteDir);
+export async function judge({ askJson, model, site, siteDir, learnings = null, today, todo, open, variant = DEFAULT_VARIANT }) {
+  const ctx = loadContext(siteDir, learnings);
   const system = systemPrompt(site, variant, today);
   const context = open.filter((a) => !todo.includes(a) && a.priority).map((a) => ({ id: a.id, title: a.title, priority: a.priority }));
   const out = [];

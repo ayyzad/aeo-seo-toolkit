@@ -22,8 +22,13 @@ function token(): string {
   return required('APIFY_TOKEN');
 }
 
-function authQuery(): string {
-  return `token=${encodeURIComponent(token())}`;
+/**
+ * Bearer header rather than a `token=` query, so the key never sits in a URL
+ * (logs, proxies, error text). Account tokens and x402 prepaid tokens both
+ * work this way; prepaid tokens are documented for the header only.
+ */
+function authHeaders(): Record<string, string> {
+  return { Authorization: `Bearer ${token()}` };
 }
 
 export interface ApifyRun {
@@ -44,9 +49,9 @@ export async function startActorRun(
   input: Record<string, unknown>,
 ): Promise<ApifyRun> {
   const encoded = encodeURIComponent(actorId);
-  const res = await fetch(`${APIFY_BASE}/acts/${encoded}/runs?${authQuery()}`, {
+  const res = await fetch(`${APIFY_BASE}/acts/${encoded}/runs`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   });
   if (!res.ok) {
@@ -58,7 +63,7 @@ export async function startActorRun(
 }
 
 export async function getActorRun(runId: string): Promise<ApifyRun> {
-  const res = await fetch(`${APIFY_BASE}/actor-runs/${runId}?${authQuery()}`);
+  const res = await fetch(`${APIFY_BASE}/actor-runs/${runId}`, { headers: authHeaders() });
   if (!res.ok) {
     const body = await res.text();
     throw new Error(`Apify get run failed (${res.status}): ${body.slice(0, 300)}`);
@@ -101,9 +106,9 @@ export async function fetchDatasetItems<T = Record<string, unknown>>(
 
   while (true) {
     const url =
-      `${APIFY_BASE}/datasets/${datasetId}/items?${authQuery()}` +
-      `&format=json&clean=true&limit=${Math.min(250, limit - items.length)}&offset=${offset}`;
-    const res = await fetch(url);
+      `${APIFY_BASE}/datasets/${datasetId}/items?` +
+      `format=json&clean=true&limit=${Math.min(250, limit - items.length)}&offset=${offset}`;
+    const res = await fetch(url, { headers: authHeaders() });
     if (!res.ok) {
       const body = await res.text();
       throw new Error(`Apify dataset fetch failed (${res.status}): ${body.slice(0, 300)}`);
@@ -199,7 +204,7 @@ export async function runActorAndGetItems<T = Record<string, unknown>>(
 
 /** Lightweight probe: list user info / validate token */
 export async function probeApifyToken(): Promise<{ username?: string }> {
-  const res = await fetch(`${APIFY_BASE}/users/me?${authQuery()}`);
+  const res = await fetch(`${APIFY_BASE}/users/me`, { headers: authHeaders() });
   if (!res.ok) {
     const body = await res.text();
     throw new Error(`Apify token invalid (${res.status}): ${body.slice(0, 200)}`);

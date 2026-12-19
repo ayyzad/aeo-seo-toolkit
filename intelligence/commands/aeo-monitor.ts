@@ -18,6 +18,7 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { getSite, getSiteDir, listSites } from '../../shared/sites/registry.js';
 import { askClaude, HAIKU_MODEL } from '../../shared/lib/anthropic.js';
+import { describeClaudeRoute } from '../../shared/lib/claude-client.js';
 import { scrapePage } from '../../shared/lib/scraper.js';
 import { getCachedScrape, setCachedScrape } from '../../shared/db.js';
 import {
@@ -157,11 +158,11 @@ async function scanSite(siteId: string, clusterFilter?: string): Promise<void> {
   const anthropicReady = isClaudeSearchConfigured();
   const useClaude = anthropicReady && !args['no-claude'];
   if (!anthropicReady) {
-    console.log(chalk.dim('  ANTHROPIC_API_KEY not set — skipping the Claude engine and the recommended-vs-mentioned classifier'));
+    console.log(chalk.dim('  ANTHROPIC_API_KEY not set and CLAUDE_VIA_AI_GATEWAY off — skipping the Claude engine and the recommended-vs-mentioned classifier'));
   } else if (!useClaude) {
     console.log(chalk.dim('  --no-claude — skipping the Claude engine'));
   } else {
-    console.log(chalk.dim('  Claude with web search (scored separately from ChatGPT|Gemini)'));
+    console.log(chalk.dim(`  Claude with web search (scored separately from ChatGPT|Gemini), via ${describeClaudeRoute()}`));
   }
   if (!useOpenAI) {
     console.log(chalk.dim('  OPENAI_API_KEY not set — scanning with Gemini only'));

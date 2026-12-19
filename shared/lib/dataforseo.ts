@@ -8,6 +8,7 @@
 
 import { optional } from '../config.js';
 import { withIntelCache } from './intel-cache.js';
+import { findGoogleGotoLinks, isGoogleGoto, resolveGoogleGotoLinks } from './google-goto.js';
 import {
   andFilterClauses,
   rankedKeywordsScopeFilters,
@@ -660,6 +661,7 @@ export async function getBacklinksSummary(
 /** One source Google linked from an AI Overview. */
 export interface AiOverviewReference {
   url: string;
+  /** Empty when the link is a Google redirect we could not follow and `source` is a name, not a domain. */
   domain: string;
   title: string;
   source?: string;
@@ -706,7 +708,10 @@ export function parseAiOverviewItems(
     seen.add(url);
     references.push({
       url,
-      domain: stripWww(String(r?.domain ?? hostnameOfUrl(url) ?? '')),
+      // Behind a goto link DataForSEO reports `google.com`, which is never the source.
+      domain: isGoogleGoto(url)
+        ? domainFromSource(r?.source)
+        : stripWww(String(r?.domain ?? hostnameOfUrl(url) ?? '')),
       title: String(r?.title ?? ''),
       source: r?.source ? String(r.source) : undefined,
     });
@@ -727,6 +732,42 @@ export function parseAiOverviewItems(
     asynchronous: aio.asynchronous_ai_overview === true,
     cost,
   };
+}
+
+/** `source` is sometimes a domain ("finder.com") and sometimes a name ("NerdWallet"). */
+function domainFromSource(source: unknown): string {
+  const s = String(source ?? '').trim().toLowerCase();
+  return /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(s) ? stripWww(s) : '';
+}
+
+/**
+ * Swap Google's goto links for the pages behind them, in the references and in
+ * the overview text, so every caller sees real URLs and domains.
+ */
+export async function resolveAiOverviewLinks(
+  aio: AiOverviewResult,
+  fetchImpl: typeof fetch = fetch,
+): Promise<AiOverviewResult> {
+  const links = [...aio.references.map((r) => r.url).filter(isGoogleGoto), ...findGoogleGotoLinks(aio.markdown)];
+  if (links.length === 0) return aio;
+
+  const resolved = await resolveGoogleGotoLinks(links, fetchImpl);
+  const seen = new Set<string>();
+  const references: AiOverviewReference[] = [];
+  for (const r of aio.references) {
+    const url = resolved.get(r.url) ?? r.url;
+    if (seen.has(url)) continue;
+    seen.add(url);
+    references.push(url === r.url ? r : { ...r, url, domain: stripWww(hostnameOfUrl(url) ?? '') });
+  }
+  const missed = references.filter((r) => isGoogleGoto(r.url)).length;
+  if (missed > 0) {
+    console.warn(`    AI Overview: ${missed} of ${references.length} source links could not be followed; those are matched by source name only.`);
+  }
+
+  let markdown = aio.markdown;
+  for (const [from, to] of resolved) markdown = markdown.split(from).join(to);
+  return { ...aio, references, markdown };
 }
 
 /**
@@ -774,7 +815,7 @@ export async function getAiOverview(
   );
 
   const result = firstResult(resp);
-  return parseAiOverviewItems(result?.items, resp.cost ?? 0);
+  return resolveAiOverviewLinks(parseAiOverviewItems(result?.items, resp.cost ?? 0));
 }
 
 function hostnameOfUrl(url: string): string | undefined {
