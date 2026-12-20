@@ -4,5 +4,5 @@ description: Set up a new site in the AEO + SEO toolkit (keys, database, researc
 ---
 
 Follow `SETUP.md` at the repo root. You run every command; the person only logs in to accounts, pastes keys into
-`.env` (never into the chat) and confirms what you found. Skip the steps that are already done: the code is here,
+`.env` (never into the chat) and confirms how their business is described; you do the research. Skip the steps that are already done: the code is here,
 and `npm run doctor` shows which keys are set. For a second site, start at step 3.

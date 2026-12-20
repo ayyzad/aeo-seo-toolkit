@@ -7,7 +7,8 @@ description: Set up the AEO + SEO toolkit for a website from nothing, for a pers
 
 The person gave you this file in Claude Code, Codex or another coding agent and wants the toolkit running for
 their website. **You run every command. The person never types one.** They do three things only: sign up for
-accounts in their browser, paste keys into a file you open for them, and answer your questions.
+accounts in their browser, paste keys into a file you open for them, and confirm how their business is described.
+You do all the research.
 
 ## How to talk to the person
 - Plain, short sentences. Say what you are doing and why, one step at a time. No jargon.
@@ -45,7 +46,7 @@ aeo-toolkit, and copy it. You need a little credit on the account (Settings, Bil
 
 **`FIRECRAWL_API_KEY`: they create it.** "This key collects what ChatGPT, Gemini, Copilot and Google's AI say
 about your site. Go to https://www.firecrawl.dev/app/api-keys, sign up or log in, and copy your API key. The first
-scan below uses about 250 credits."
+full scan uses about 27 credits per question (about 1,500 for a usual panel), so check your plan has that many."
 
 Then open the file for them to paste into: `open -e .env` on a Mac, `notepad .env` on Windows, `xdg-open .env`
 on Linux (or tell them the full path to open). Say: "Paste each key after its `=` sign, with no spaces or quotes,
@@ -59,12 +60,18 @@ later and move on. If a required check fails, explain the fix in plain words and
 1. Ask for their website if they have not given it.
 2. Run `npm run setup -- --scaffold-only --domain <domain>`. It reads the name and a one-line description off the
    home page and creates `sites/<id>/`. Note the site id it prints.
-3. **You are the setup agent now.** Read `setup/AGENT-SETUP.md` and follow it exactly for that site id: research the
-   site, write the files, and run `npm run validate-site -- --site <id>` until it reports no errors. Tell them this
-   takes a few minutes and say what you are reading as you go.
-4. Show them, in short lists: the business name, the one-line description, the site type (website, app, local
-   business or online store) and why, the competitors, and every fact with the page it came from. Ask them to
-   confirm or correct each. Change only what they tell you; do not "fix" facts on your own.
+3. **The one thing they confirm: how their business is described.** Read their home page and about page, then
+   show them the name customers use and one plain sentence on what they sell and to whom. Ask: "Is this how you
+   would describe your business? Change anything you like." Write their version into `displayName` and `about` in
+   `sites/<id>/site.config.ts`. Everything else is research you do.
+4. **You are the setup agent now.** Read `setup/AGENT-SETUP.md` and follow it exactly for that site id, keeping the
+   name and description they confirmed: research the site, write the files, and run
+   `npm run validate-site -- --site <id>` until it reports no errors. Tell them this takes a few minutes and say
+   what you are reading as you go.
+5. Show a short summary: the site type (website, app, local business or online store) and why, the competitors,
+   how many questions are in the panel, and the facts with the page each came from. Say they can correct anything
+   now or later; do not make them approve each item. If you left something out because two pages of their site
+   disagree, say which pages, so they can fix the site.
 
 ## 4. The first results (free)
 - Online store: `npm run store-presence -- --site <id> --free`. Local business: `npm run local-presence -- --site <id> --free`.
@@ -72,10 +79,11 @@ later and move on. If a required check fails, explain the fix in plain words and
 Tell them what was found in two or three sentences, even if it is small.
 
 ## 5. The first AI scan (costs credits: ask first)
-1. Run `npm run aeo-analyze -- --site <id> --limit 8 --dry-run`. Say: "This asks 5 AI assistants 8 of your
-   questions. It costs about <credits> Firecrawl credits, plus a few more to read the pages they cite, and a small
-   amount of Claude usage. OK to run it?" Wait for a yes.
-2. Run `npm run aeo-analyze -- --site <id> --limit 8`. It takes a few minutes.
+1. Run `npm run aeo-analyze -- --site <id> --dry-run`. Say: "This asks 5 AI assistants all <n> of your questions.
+   It costs about <credits> Firecrawl credits, plus about one credit for each page they cite (up to about 50), and
+   some Claude usage. OK to run it?" Wait for a yes. If they would rather start small, `--limit 8` asks a sample of
+   8 questions (about 220 credits); the full scan can run later.
+2. Run `npm run aeo-analyze -- --site <id>` (with `--limit 8` if they chose the sample). It takes a few minutes.
 3. Run `npm run intelligence -- --site <id>`, then `npm run ledger -- sync-ontology --site <id>`.
 4. **Check before you present.** For every claim the analysis marks wrong, open the page of their site it is about
    and confirm the site really says something else. If the AI answer matches their site, the fact in
@@ -86,7 +94,7 @@ Tell them what was found in two or three sentences, even if it is small.
 
 ## 6. Wrap up
 Tell them, in a short list, what they can now ask you in plain words:
-- "Run the full scan": `npm run aeo-analyze -- --site <id>` (dry run first: about 27 credits per question).
+- "Scan again" (weekly or after a change): `npm run aeo-analyze -- --site <id>` (dry run first: about 27 credits per question).
 - "What should I fix first?", "I did X", "Did it work?" (see `AGENTS.md`).
 - "Run the weekly check": the `weekly-loop` skill.
 - "Connect Google Search Console": `docs/gsc-setup.md`.

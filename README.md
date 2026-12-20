@@ -59,8 +59,9 @@ Set up the AEO + SEO toolkit for example.com. Follow https://github.com/ayyzad/a
 The agent does the rest: it downloads the toolkit, creates a free database for you, researches your site, and
 writes your question panel, competitors and facts. You do three things: log in to the accounts it links you to
 (Neon for the free database, Anthropic for the reasoning, Firecrawl for the AI answers), paste the two keys into a
-file it opens for you, and confirm the facts it found about your business. Then it runs a small first scan (about 250 Firecrawl
-credits, only after you say yes) and shows you the first actions, best first.
+file it opens for you, and confirm how it describes your business. Then it runs the first scan (about 27 Firecrawl
+credits per question, roughly 1,500 for a usual panel, only after you say yes) and shows you the first actions,
+best first.
 
 Prefer the terminal? `git clone`, `npm install`, `npm run setup` does the same with prompts.
 
