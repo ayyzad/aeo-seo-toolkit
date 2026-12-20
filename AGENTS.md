@@ -19,7 +19,7 @@ actions; a ledger tracks what was done and whether it worked. Read `README.md` f
 |---|---|
 | "add a site for example.com" / "set this up" | follow `SETUP.md` (the `add-site` skill): you run every command, the person only logs in and pastes keys |
 | "run the weekly loop" / "what changed?" | the `weekly-loop` skill |
-| "what should I fix first?" | `npm run ledger -- list --site <id>` (ranked); explain the top few with their evidence |
+| "what should I fix first?" | `npm run ledger -- list --site <id>` (ranked); explain the top few with their evidence and what drove each: AEO (AI answers), SEO (search and site data) or AEO + SEO |
 | "I did X" | `npm run ledger -- mark --site <id> --id <action id> --status done --what "<what changed>"` |
 | "did it work?" | `npm run ledger -- check --site <id>`, then `npm run ledger -- learn --site <id>` |
 | "write an article on X" | the `write-article` skill |

@@ -322,6 +322,8 @@ export async function readRemoteFiles(site: string, paths: string[], q: Query = 
 // ── Export ──────────────────────────────────────────────────────────────────
 
 /** The ledger as a readable Markdown page: suggested and in-progress actions first, then the rest, grouped by status. */
+const DRIVEN_BY: Record<string, string> = { aeo: 'AEO', seo: 'SEO', 'aeo+seo': 'AEO + SEO' };
+
 export function ledgerMarkdown(site: string, actions: Array<Record<string, any>>): string {
   const order = ['suggested', 'in_progress', 'sent', 'done', 'verified', 'dismissed', 'superseded'];
   const byStatus = new Map<string, Array<Record<string, any>>>();
@@ -335,8 +337,8 @@ export function ledgerMarkdown(site: string, actions: Array<Record<string, any>>
   const lines = [`# Action ledger: ${site}`, '', `${actions.length} actions, exported ${new Date().toISOString().slice(0, 10)}.`, ''];
   for (const s of statuses) {
     const rows = byStatus.get(s)!;
-    lines.push(`## ${s} (${rows.length})`, '', '| id | tactic | priority | title | target |', '|---|---|---|---|---|');
-    for (const a of rows) lines.push(`| ${cell(a.id)} | ${cell(a.tactic)} | ${cell(a.priority)} | ${cell(a.title)} | ${cell(a.target ?? a.subject)} |`);
+    lines.push(`## ${s} (${rows.length})`, '', '| id | driven by | tactic | priority | title | target |', '|---|---|---|---|---|---|');
+    for (const a of rows) lines.push(`| ${cell(a.id)} | ${cell(DRIVEN_BY[a.driver] ?? (a.source === 'manual' ? 'manual' : ''))} | ${cell(a.tactic)} | ${cell(a.priority)} | ${cell(a.title)} | ${cell(a.target ?? a.subject)} |`);
     lines.push('');
   }
   return lines.join('\n');

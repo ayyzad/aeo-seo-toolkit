@@ -45,6 +45,7 @@ import { loadOntologyMaps } from "../../ontology/maps";
 import { planSync } from "./plan.mjs";
 import { pitchBlocker, replyBlocker } from "../rules/aeo";
 import { buildIntelligence } from "../../ontology/build";
+import { DRIVER_LABEL } from "../../ontology/types";
 import { tagMisconceptions } from "../../tools/aeo-proof/classify.mjs";
 import { EXECUTIONS, applyExecution } from "./execution.mjs";
 import { DEFAULT_VARIANT, PRIORITIES, VARIANTS, judge } from "./priority.mjs";
@@ -198,6 +199,7 @@ export function upsert(ledger, input, { source = "aeo", runRef } = {}) {
     existing.why = a.why ?? existing.why;
     existing.impact = a.impact ?? existing.impact;
     existing.score = a.score ?? existing.score;
+    existing.driver = a.driver ?? existing.driver;
     existing.promptIds = [...new Set([...(existing.promptIds ?? []), ...(a.promptIds ?? [])])];
     // Same work on another page (a fact stated on several pages): one action, every page listed.
     if (a.target && existing.target && a.target !== existing.target) existing.alsoOn = [...new Set([...(existing.alsoOn ?? []), a.target])];
@@ -224,6 +226,7 @@ export function upsert(ledger, input, { source = "aeo", runRef } = {}) {
     ...(a.subjectId && !/^(url|proposal|page|opp):/.test(a.subjectId) ? { subjectId: a.subjectId } : {}),
     ...(a.intent ? { intent: a.intent } : {}),
     ...(a.attemptOf ? { attemptOf: a.attemptOf } : {}),
+    ...(a.driver ? { driver: a.driver } : {}),
     title: a.title,
     target: a.target ?? null,
     prompts: a.prompts ?? [],
@@ -485,6 +488,7 @@ async function syncOntology() {
     evidence: [...(d.reasons ?? []), ...(d.evidence ?? []).map((e) => `(${e.source}) ${e.summary}`)],
     impact: d.score >= 0.7 ? "high" : d.score >= 0.45 ? "medium" : "low",
     score: d.score,
+    driver: d.driver,
   });
   res.folded = 0;
   res.capped = 0;
@@ -855,6 +859,10 @@ export function byRank(x, y) {
   const i = (a) => ({ high: 0, medium: 1, low: 2 })[a.impact] ?? 3;
   return p(x) - p(y) || i(x) - i(y) || (y.score ?? 0) - (x.score ?? 0) || String(x.createdAt ?? "").localeCompare(String(y.createdAt ?? ""));
 }
+/** What drove an action: AEO, SEO or AEO + SEO; manual for work logged by hand; - before the first sync that recorded it. */
+export function driverLabel(a) {
+  return DRIVER_LABEL[a.driver] ?? (a.source === "manual" ? "manual" : "-");
+}
 async function list() {
   const ledger = await loadLedger();
   const s = arg("status");
@@ -864,7 +872,7 @@ async function list() {
     .filter((a) => !arg("execution") || a.execution === arg("execution"))
     .filter((a) => !arg("priority") || a.priority === arg("priority"))
     .sort(byRank);
-  for (const a of rows) console.log(`${a.id}  ${a.status.padEnd(11)} ${(a.priority ?? a.impact ?? "-").padEnd(24)} ${(a.execution ?? "-").padEnd(25)} ${a.kind}/${a.tactic ?? "?"}  ${a.title.slice(0, 90)}`);
+  for (const a of rows) console.log(`${a.id}  ${a.status.padEnd(11)} ${(a.priority ?? a.impact ?? "-").padEnd(24)} ${driverLabel(a).padEnd(10)} ${(a.execution ?? "-").padEnd(25)} ${a.kind}/${a.tactic ?? "?"}  ${a.title.slice(0, 90)}`);
   console.log(`${rows.length} of ${ledger.actions.length}`);
 }
 async function mark() {

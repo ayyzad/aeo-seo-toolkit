@@ -29,7 +29,7 @@ import { ingestAdsSnapshot } from './ingest/ads.js';
 import { ingestSocialSnapshot } from './ingest/social.js';
 import { ingestLocalSnapshot } from './ingest/local.js';
 import { ingestStoreSnapshot } from './ingest/store.js';
-import type { IntelligenceReport, OntGraph } from './types.js';
+import { DRIVER_LABEL, driverOf, type IntelligenceReport, type OntGraph } from './types.js';
 
 export interface BuildIntelligenceOptions {
   siteId: string;
@@ -141,6 +141,8 @@ export function buildIntelligence(opts: BuildIntelligenceOptions): BuildIntellig
   const { kept, suppressed } = checkAgainstLedger(siteId, [...seoFolded, ...aeoDecisions], graph, canonical, host, opts.ledger);
   // SEO and AEO can land on the same work (a conversion gap and a rival-first page): one decision.
   const decisions = mergeSameWork(kept).sort((a, b) => b.score - a.score);
+  // Every action says what drove it: AI answers, search and site data, or both.
+  for (const d of [...decisions, ...suppressed.map((x) => x.decision)]) d.driver = driverOf(d.sources);
   inv = checkInvariants(graph);
 
   // Opportunity supports: ensure every Opportunity has ≥1 supports or evidence in decision
@@ -236,7 +238,7 @@ function renderDecisionsMarkdown(report: IntelligenceReport): string {
     lines.push(`- **Score:** ${d.score}`);
     lines.push(`- **Action:** \`${d.action}\``);
     lines.push(`- **Subject:** \`${d.subjectId}\``);
-    lines.push(`- **Sources:** ${d.sources.join(', ')}`);
+    lines.push(`- **Driven by:** ${DRIVER_LABEL[d.driver ?? driverOf(d.sources)]} (${d.sources.join(', ')})`);
     if (d.kind) lines.push(`- **Work:** ${d.kind}/${d.tactic}${d.target ? ` on ${d.target}` : ''} (subject \`${d.subject ?? '?'}\`)`);
     if (d.trackRecord) lines.push(`- **Track record:** ${d.tactic} worked ${d.trackRecord.worked} of ${d.trackRecord.measured}; score ×${d.trackRecord.factor}`);
     if (d.ledger) lines.push(`- **Ledger:** ${d.ledger.note} (${d.ledger.actionId}, ${d.ledger.status})`);
@@ -249,7 +251,7 @@ function renderDecisionsMarkdown(report: IntelligenceReport): string {
   }
   if (report.suppressed?.length) {
     lines.push(`## Held back by the ledger or a site rule (${report.suppressed.length})`, '');
-    for (const x of report.suppressed) lines.push(`- [${x.decision.type}] ${x.decision.title}: ${x.reason}`);
+    for (const x of report.suppressed) lines.push(`- [${x.decision.type}, ${DRIVER_LABEL[x.decision.driver ?? driverOf(x.decision.sources)]}] ${x.decision.title}: ${x.reason}`);
     lines.push('');
   }
   return lines.join('\n');

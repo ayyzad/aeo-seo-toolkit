@@ -5,7 +5,8 @@
 import { describe, expect, it } from 'vitest';
 import { GraphBuilder } from '../../ontology/graph.js';
 import { boostByPageValue } from '../rules/seo.js';
-import type { Decision } from '../../ontology/types.js';
+import { driverOf, type Decision } from '../../ontology/types.js';
+import { mergeSameWork } from '../rules/aeo.js';
 
 const SITE = 'example-site';
 const DOMAIN = 'brewline.example';
@@ -98,5 +99,24 @@ describe('boostByPageValue', () => {
     const noGa4 = new GraphBuilder(SITE);
     const [d] = boostByPageValue([work(`https://${DOMAIN}/warranty`)], noGa4, SITE, DOMAIN);
     expect(d.score).toBe(0.47);
+  });
+});
+
+describe('what drove an action', () => {
+  it('names AI answers alone AEO, search data alone SEO, and both AEO + SEO', () => {
+    expect(driverOf(['aeo'])).toBe('aeo');
+    expect(driverOf(['gsc', 'ga4'])).toBe('seo');
+    expect(driverOf(['map', 'site'])).toBe('seo');
+    expect(driverOf(['aeo', 'dataforseo'])).toBe('aeo+seo');
+  });
+
+  it('turns AI work into AEO + SEO when GA4 backs its page, or when it merges with search work', () => {
+    const [boosted] = boostByPageValue([{ ...work(`https://${DOMAIN}/warranty`), sources: ['aeo'] }], graph(), SITE, DOMAIN);
+    expect(driverOf(boosted.sources)).toBe('aeo+seo');
+
+    const ai = { ...work(`https://${DOMAIN}/faq`), sources: ['aeo'], subject: 'page:faq' } as Decision;
+    const search = { ...work(`https://${DOMAIN}/faq`, 0.6), id: 'opp:seo', sources: ['gsc'], subject: 'page:faq' } as Decision;
+    const [merged] = mergeSameWork([ai, search]);
+    expect(driverOf(merged.sources)).toBe('aeo+seo');
   });
 });
