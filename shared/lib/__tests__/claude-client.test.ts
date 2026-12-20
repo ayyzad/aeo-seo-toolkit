@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { optional } from '../../config.js';
 import {
   AI_GATEWAY_BASE_URL,
   claudeRoute,
@@ -11,6 +12,8 @@ import {
 const KEYS = ['CLAUDE_VIA_AI_GATEWAY', 'AI_GATEWAY_API_KEY', 'VERCEL_AI_GATEWAY_KEY', 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN'];
 let saved: Record<string, string | undefined>;
 
+// Load .env now, so it cannot refill the keys a test clears (config loads it once, on first read).
+beforeAll(() => optional('ANTHROPIC_API_KEY', ''));
 beforeEach(() => {
   saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
   for (const k of KEYS) delete process.env[k];
