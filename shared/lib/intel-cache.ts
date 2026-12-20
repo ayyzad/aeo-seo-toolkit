@@ -27,7 +27,7 @@ export function intelCachePath(): string {
   return resolve(dataDir(), 'intel-cache.db');
 }
 
-export type IntelCacheProvider = 'apify' | 'exa' | 'firecrawl' | 'dataforseo';
+export type IntelCacheProvider = 'apify' | 'exa' | 'firecrawl' | 'dataforseo' | 'alexandria';
 
 /** Default TTLs (hours). Paid scrapes keep longer than free analytics pulls. */
 export const INTEL_CACHE_TTL_HOURS: Record<IntelCacheProvider, number> = {
@@ -35,6 +35,7 @@ export const INTEL_CACHE_TTL_HOURS: Record<IntelCacheProvider, number> = {
   exa: 24 * 7, // 7 days
   firecrawl: 24 * 7, // 7 days (mirrors scrape_cache)
   dataforseo: 24 * 7, // 7 days — Labs keyword/competitor pulls
+  alexandria: 24 * 7, // 7 days — every provider call through Firecrawl's library
 };
 
 let _db: Database.Database | null = null;

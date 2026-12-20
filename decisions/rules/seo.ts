@@ -9,6 +9,7 @@ import {
   pageIdFromSlug,
 } from '../../ontology/ids.js';
 import { MIN_RATE_SAMPLE, proportion, type Proportion } from '../../shared/seo/proportion.js';
+import { canonicalPagePath } from '../../shared/seo/ids.js';
 import { classifyQueryIntent, type QueryIntent } from '../../shared/keyword-intel/intent.js';
 import { siteIntentBrands } from '../../shared/keyword-intel/site-brands.js';
 import { loadOntologyMaps } from '../../ontology/maps.js';
@@ -211,6 +212,75 @@ function linkTheme(g: GraphBuilder, oppId: string, code: string): void {
   if (g.has(tid)) g.link('targets', oppId, tid);
 }
 
+/**
+ * What the whole site converts at: the bar a page has to clear before its conversion rate counts
+ * as a signal rather than noise. Uses the attribution seed's all-channel sessions and conversions
+ * when it has a reliable window, else GA4 key events per session.
+ */
+function conversionModel(pages: PageMetrics[]) {
+  const attributed = (p: PageMetrics) => p.conversionsReliable && p.allChannelSessions > 0;
+  const visitsOf = (p: PageMetrics) => (attributed(p) ? p.allChannelSessions : p.sessions);
+  const conversionsOf = (p: PageMetrics) => (attributed(p) ? p.conversions : p.keyEvents);
+  const sitePages = pages.filter((p) => visitsOf(p) > 0);
+  const siteRate = proportion(
+    sitePages.reduce((n, p) => n + Math.min(conversionsOf(p), visitsOf(p)), 0),
+    sitePages.reduce((n, p) => n + visitsOf(p), 0),
+  );
+  const rateOf = (p: PageMetrics): Proportion | null =>
+    visitsOf(p) >= MIN_RATE_SAMPLE ? proportion(Math.min(conversionsOf(p), visitsOf(p)), visitsOf(p)) : null;
+  return { attributed, visitsOf, conversionsOf, siteRate, rateOf };
+}
+
+/**
+ * AI-answer work on one of our pages, ranked by what that page is worth: the same +0.1 the SEO
+ * rules give a page that converts above the site, plus a tie-break of up to +0.05 for its visits
+ * (log scale, against the busiest page). A page we have no visits for, or work with no page of
+ * ours, is left alone, so a site without GA4 ranks exactly as before. Run it on the AEO decisions
+ * before mergeSameWork: an SEO decision on the same page already carries its bump, and the merge
+ * keeps the higher score, so the bump is never counted twice.
+ */
+export function boostByPageValue(decisions: Decision[], g: GraphBuilder, siteId: string, domain: string): Decision[] {
+  const pages = collectPageMetrics(g, siteId);
+  const { visitsOf, conversionsOf, siteRate, rateOf } = conversionModel(pages);
+  const byId = new Map(pages.map((p) => [p.pageId, p]));
+  // The page's own path first (the home page has no slug), then the slug.
+  const byPath = new Map<string, PageMetrics>();
+  for (const p of pages) {
+    const path = g.get(p.pageOntId)?.props.path;
+    if (typeof path === 'string' && path) byPath.set(canonicalPagePath(path), p);
+  }
+  const busiest = Math.max(0, ...pages.map(visitsOf));
+  const host = (h: string) => h.toLowerCase().replace(/^www\./, '');
+  const ours = host(domain);
+
+  for (const d of decisions) {
+    if (!d.target) continue;
+    let url: URL;
+    try {
+      url = new URL(d.target);
+    } catch {
+      continue;
+    }
+    if (host(url.hostname) !== ours) continue;
+    const p = byPath.get(canonicalPagePath(d.target)) ?? byId.get(pageIdFromSlug(d.target));
+    if (!p || visitsOf(p) <= 0 || busiest <= 0) continue;
+
+    const pageRate = rateOf(p);
+    const convertsAbove = !!pageRate && siteRate.reliable && pageRate.low > siteRate.rate;
+    const traffic = 0.05 * (Math.log1p(visitsOf(p)) / Math.log1p(busiest));
+    const bump = (convertsAbove ? 0.1 : 0) + traffic;
+    d.score = Math.round(Math.min(1, d.score + bump) * 1000) / 1000;
+    d.evidence.push({
+      source: 'ga4',
+      objectId: p.pageOntId,
+      summary: `${visitsOf(p)} visits · ${conversionsOf(p)} conversion events${pageRate ? ` · ${fmtRate(pageRate)} vs site ${fmtPct(siteRate.rate)}` : ''}`,
+    });
+    if (!d.sources.includes('ga4')) d.sources.push('ga4');
+    if (convertsAbove) d.reasons.push(`The page converts above the site: ${fmtRate(pageRate!)} vs ${fmtPct(siteRate.rate)} conversion events per visit`);
+  }
+  return decisions;
+}
+
 export function synthesizeDecisions(
   g: GraphBuilder,
   siteId: string,
@@ -230,25 +300,13 @@ export function synthesizeDecisions(
     minSessionsScale: 10,
   };
 
-  // What the whole site converts at: the bar a page has to clear before its
-  // conversion rate counts as a signal rather than noise. Uses the attribution seed's
-  // all-channel sessions and conversions when it has a reliable window, else GA4 key events
-  // per session.
-  const attributed = (p: PageMetrics) => p.conversionsReliable && p.allChannelSessions > 0;
-  const visitsOf = (p: PageMetrics) => (attributed(p) ? p.allChannelSessions : p.sessions);
-  const conversionsOf = (p: PageMetrics) => (attributed(p) ? p.conversions : p.keyEvents);
-  const sitePages = pages.filter((p) => visitsOf(p) > 0);
-  const siteRate = proportion(
-    sitePages.reduce((n, p) => n + Math.min(conversionsOf(p), visitsOf(p)), 0),
-    sitePages.reduce((n, p) => n + visitsOf(p), 0),
-  );
+  const { attributed, visitsOf, conversionsOf, siteRate, rateOf } = conversionModel(pages);
 
   for (const p of pages) {
     const evidence: DecisionEvidence[] = [];
     const sources = new Set<MetricSource>();
     const themes = new Set(p.themes);
-    const pageRate: Proportion | null =
-      visitsOf(p) >= MIN_RATE_SAMPLE ? proportion(Math.min(conversionsOf(p), visitsOf(p)), visitsOf(p)) : null;
+    const pageRate = rateOf(p);
     // A page whose conversion rate clears the site's (intervals, not point estimates)
     // is worth more per visit, so every decision about it ranks higher.
     const convertsAbove = !!pageRate && siteRate.reliable && pageRate.low > siteRate.rate;

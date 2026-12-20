@@ -1,5 +1,5 @@
 // Shared pieces for the AEO proof: keys, Claude, Firecrawl, URL handling. Node 22. Keys come
-// from the repo's .env (pass --env to use another file).
+// from the repo's .env (pass --env to use another file) and the environment.
 
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -13,20 +13,32 @@ export const arg = (name, fallback) => {
 export const flag = (name) => process.argv.includes(`--${name}`);
 
 export const ENGINE = join(dirname(fileURLToPath(import.meta.url)), "../..");
-const envPath = arg("env", join(ENGINE, ".env"));
-const fileEnv = existsSync(envPath)
-  ? Object.fromEntries(
-      readFileSync(envPath, "utf8")
-        .split("\n")
-        .filter((l) => /^[A-Z0-9_]+=/.test(l))
-        .map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1).replace(/^["']|["']$/g, "")]),
-    )
-  : {};
-/** Keys from .env, with shell exports winning. A missing .env is fine: the keys may all be exported. */
-export const ENV = { ...fileEnv, ...Object.fromEntries(Object.entries(process.env).filter(([k, v]) => /^[A-Z0-9_]+$/.test(k) && v)) };
+/**
+ * The keys: .env, with shell exports winning (a cloud session has no .env, only its environment). An
+ * explicit --env that does not exist is an error, not a silent run with no keys. Cloud sessions reserve
+ * ANTHROPIC_API_KEY for the session itself, so there the toolkit's own key is ENGINE_ANTHROPIC_API_KEY;
+ * an ANTHROPIC_API_KEY written in .env still wins, since only the person puts one there.
+ */
+export function loadKeys({ envPath, explicit = false, env = process.env } = {}) {
+  if (explicit && !existsSync(envPath)) throw new Error(`--env file not found: ${envPath}`);
+  const fileEnv = Object.fromEntries(
+    (existsSync(envPath) ? readFileSync(envPath, "utf8") : "")
+      .split("\n")
+      .filter((l) => /^[A-Z0-9_]+=/.test(l))
+      .map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1).replace(/^["']|["']$/g, "")]),
+  );
+  const keys = { ...fileEnv, ...Object.fromEntries(Object.entries(env).filter(([k, v]) => /^[A-Z0-9_]+$/.test(k) && v)) };
+  const anthropicKey = fileEnv.ANTHROPIC_API_KEY || env.ENGINE_ANTHROPIC_API_KEY;
+  if (anthropicKey) keys.ANTHROPIC_API_KEY = anthropicKey;
+  return keys;
+}
+
+export const ENV = loadKeys({ envPath: arg("env", join(ENGINE, ".env")), explicit: arg("env") !== undefined });
 
 export const MODELS = { fast: "claude-haiku-5-5", judge: "claude-sonnet-5-5", writer: "claude-opus-5-5" };
-const claude = new Anthropic({ apiKey: ENV.ANTHROPIC_API_KEY });
+// Made on first use, so importing this file (tests, dry runs) needs no key.
+let client;
+const claude = () => (client ??= new Anthropic({ apiKey: ENV.ANTHROPIC_API_KEY }));
 export const usage = { calls: 0, input: 0, output: 0, cacheRead: 0, byModel: {} };
 
 /** One Claude call that must return JSON. `cached` is a stable prefix marked for prompt caching. */
@@ -36,7 +48,7 @@ export async function askJson({ model, system, cached, user, maxTokens = 4000 })
     : system;
   for (let attempt = 0; attempt < 4; attempt++) {
     try {
-      const res = await claude.messages.create({ model, max_tokens: maxTokens, system: sys, messages: [{ role: "user", content: user }] });
+      const res = await claude().messages.create({ model, max_tokens: maxTokens, system: sys, messages: [{ role: "user", content: user }] });
       const u = res.usage ?? {};
       usage.calls++;
       usage.input += u.input_tokens ?? 0;
@@ -119,6 +131,30 @@ async function firecrawl(body) {
 export async function scrapeMarkdown(url, { proxy } = {}) {
   const r = await firecrawl({ url, formats: ["markdown"], onlyMainContent: true, maxAge: 86_400_000, ...(proxy ? { proxy } : {}) });
   return r.ok ? { markdown: r.json?.data?.markdown ?? "", title: r.json?.data?.metadata?.title ?? "" } : { error: r.status, markdown: "" };
+}
+
+/**
+ * One of our own pages as markdown. A few sites serve a markdown copy (`<path>.md`, or the home page with
+ * Accept: text/markdown); most (Shopify, WordPress) answer with a 404 or the HTML page, and then the page
+ * is read through Firecrawl (1 credit). `native` = the site served markdown itself.
+ */
+export async function ownPageMarkdown(site, url, { get = fetch, scrape = scrapeMarkdown } = {}) {
+  const path = new URL(url).pathname.replace(/\/$/, "");
+  const r = await get(path ? `${site}${path}.md` : `${site}/`, { headers: { Accept: "text/markdown" } }).catch(() => null);
+  if (r?.ok && !/html/i.test(r.headers?.get?.("content-type") ?? "")) {
+    const text = await r.text();
+    if (text.trim() && !/^\s*<(!doctype|html)/i.test(text)) return { markdown: text, native: true };
+  }
+  return { markdown: (await scrape(url)).markdown ?? "", native: false };
+}
+
+/** The <loc> URLs of a sitemap. A sitemap index is followed into its child sitemaps (Shopify, Yoast). */
+export async function readSitemap(url, { get = (u) => fetch(u).then((r) => (r.ok ? r.text() : ""), () => ""), maxChildren = 20 } = {}) {
+  const locs = (xml) => [...xml.matchAll(/<loc>\s*([^<]+?)\s*<\/loc>/g)].map((m) => m[1].replace(/&amp;/g, "&"));
+  const xml = await get(url);
+  if (!/<sitemapindex[\s>]/i.test(xml)) return locs(xml);
+  const children = await Promise.all(locs(xml).slice(0, maxChildren).map(async (c) => locs(await get(c))));
+  return children.flat();
 }
 
 /**

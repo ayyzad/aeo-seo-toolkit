@@ -4,7 +4,7 @@
 // Keeps everything: the answer text, every source with its position, label and snippet, and the
 // inline citation pills that tie a sentence to a source. 5 Firecrawl credits per answer.
 //
-//   npx tsx tools/aeo-proof/collect.mjs --site <id> [--prompts <file.json>] [--engines chatgpt,gemini,...]
+//   npx tsx tools/aeo-proof/collect.mjs --site <id> [--prompts <file.json>] [--engines chatgpt,gemini,...] [--limit n]
 // Prompts default to the site's aeo-curated-queries.json. A custom file is [{ "id": "...", "text": "..." }].
 // Perplexity is not on Cloro; with PERPLEXITY_API_KEY set it is asked through Perplexity's own API
 // (about $0.004 an answer). Its writing model is not the app's own, so read it as Perplexity's
@@ -14,16 +14,28 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { join } from "node:path";
-import { ENGINE, ENV, arg, cloro, firecrawlCredits, pool } from "./lib.mjs";
+import { ENGINE, ENV, arg, cloro, firecrawlCredits, flag, pool } from "./lib.mjs";
 
 const site = arg("site");
-if (!site || !/^[a-z0-9][a-z0-9-]*$/.test(site)) { console.error("usage: collect.mjs --site <id> [--prompts <file>] [--engines a,b]"); process.exit(2); }
-if (!ENV.FIRECRAWL_API_KEY) { console.error("FIRECRAWL_API_KEY is not set. Collecting answers goes through Firecrawl; without it use `aeo-monitor` (direct engine APIs)."); process.exit(2); }
+if (!site || !/^[a-z0-9][a-z0-9-]*$/.test(site)) { console.error("usage: collect.mjs --site <id> [--prompts <file>] [--engines a,b] [--limit n]"); process.exit(2); }
+const dryRun = flag("dry-run");
+if (!ENV.FIRECRAWL_API_KEY && !dryRun) { console.error("FIRECRAWL_API_KEY is not set. Collecting answers goes through Firecrawl; without it use `aeo-monitor` (direct engine APIs)."); process.exit(2); }
 
 const promptsFile = arg("prompts");
+const limit = Number(arg("limit", "0"));
+if (!Number.isInteger(limit) || limit < 0) { console.error("--limit must be a whole number"); process.exit(2); }
 const prompts = promptsFile
-  ? JSON.parse(readFileSync(promptsFile, "utf8"))
-  : JSON.parse(readFileSync(join(ENGINE, "sites", site, "aeo-curated-queries.json"), "utf8")).prompts.map((p) => ({ id: p.id, text: p.question }));
+  ? JSON.parse(readFileSync(promptsFile, "utf8")).slice(0, limit || undefined)
+  : starter(JSON.parse(readFileSync(join(ENGINE, "sites", site, "aeo-curated-queries.json"), "utf8")).prompts, limit).map((p) => ({ id: p.id, text: p.question }));
+
+/** --limit n, a starter scan: n questions taken in turn from each kind (branded, competitor, unbranded), so a small run still tests every part of the analysis. */
+function starter(list, n) {
+  if (!n || n >= list.length) return list;
+  const groups = Object.values(Object.groupBy(list, (p) => p.brandAxis ?? "other"));
+  const out = [];
+  for (let i = 0; out.length < n; i++) for (const g of groups) if (g[i] && out.length < n) out.push(g[i]);
+  return out;
+}
 
 const ENGINES = {
   chatgpt: (p) => ({ capability: "answers/chatgpt", options: { prompt: p, country: "US" } }),
@@ -40,8 +52,14 @@ if (unknown.length) { console.error(`unknown engine(s): ${unknown.join(", ")}. K
 const jobs = prompts.flatMap((p) => engines.filter((e) => e !== PERPLEXITY).map((e) => ({ prompt: p, engine: e })));
 const batches = [];
 for (let i = 0; i < jobs.length; i += 10) batches.push(jobs.slice(i, i + 10));
-const credits = jobs.length * 5;
-console.error(`${prompts.length} prompts x ${engines.length} engines: about ${credits} Firecrawl credits${engines.includes(PERPLEXITY) ? " plus Perplexity" : ""}`);
+// 5 credits an answer; the AI Overview is a Google search with the overview add-on (5 + 2).
+const credits = jobs.reduce((s, j) => s + (j.engine === "google_ai_overview" ? 7 : 5), 0);
+console.error(`${prompts.length} prompts x ${engines.length} engines: about ${credits} Firecrawl credits${engines.includes(PERPLEXITY) ? " plus Perplexity (about $0.004 an answer)" : ""}`);
+if (dryRun) {
+  console.error("Dry run: nothing collected.");
+  console.log(JSON.stringify({ dryRun: true, prompts: prompts.length, engines, credits }));
+  process.exit(0);
+}
 
 const records = [];
 let failed = 0;

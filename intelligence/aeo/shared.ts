@@ -2,6 +2,7 @@ import chalk from 'chalk';
 import { isOpenAIConfigured, askChatGPTWithSearch } from '../openai.js';
 import { askGeminiWithSearch } from '../gemini-text.js';
 import { getAiOverview, isDataForSeoConfigured } from '../../shared/lib/dataforseo.js';
+import { isGoogleGoto } from '../../shared/lib/google-goto.js';
 import { askClaudeWithSearch, isClaudeSearchConfigured } from '../claude-search.js';
 import { extractInlineUrls, hostnameOf, type Attribution, type Citation } from './citations.js';
 import { summarizeBrandMentions, type BrandMatcher } from './brands.js';
@@ -102,7 +103,7 @@ export { isClaudeSearchConfigured };
 export { isDataForSeoConfigured };
 
 /**
- * Google AI Overview for one prompt, via DataForSEO.
+ * Google AI Overview for one prompt, through Firecrawl (Cloro Google search with the overview, 7 credits).
  *
  * `error: 'not-configured'` → engine skipped (no credentials).
  * `error: 'no-overview'` → Google served no overview. That is not a miss —
@@ -124,7 +125,7 @@ export async function queryAiOverview(
     const mentions = summarizeBrandMentions(aio.markdown, matchers);
     const urlsCited = aio.references.map((r) => r.url);
     const citedDomains = [...new Set(aio.references.map((r) => r.domain).filter(Boolean))];
-    const inline = extractInlineUrls(aio.markdown);
+    const inline = extractInlineUrls(aio.markdown).filter((u) => !isGoogleGoto(u));
     const allUrls = [...new Set([...urlsCited, ...inline])];
     const allDomains = [
       ...new Set([...citedDomains, ...inline.map(hostnameOf).filter((d): d is string => !!d)]),

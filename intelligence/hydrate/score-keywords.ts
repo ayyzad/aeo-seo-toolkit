@@ -18,7 +18,7 @@ export async function scoreHydrateTargets(
 ): Promise<{ targets: ArticleTarget[]; cost: number; scored: boolean }> {
   if (targets.length === 0) return { targets, cost: 0, scored: false };
   if (!isDataForSeoConfigured()) {
-    console.log(chalk.dim('    DataForSEO not configured — skipping keyword volume/KD scoring'));
+    console.log(chalk.dim('    FIRECRAWL_API_KEY not set — skipping DataForSEO keyword volume/KD scoring'));
     return { targets, cost: 0, scored: false };
   }
 
@@ -35,7 +35,7 @@ export async function scoreHydrateTargets(
     if (opts.verbose || !hit) {
       console.log(
         chalk.dim(
-          `    Labs overview: ${items.length} phrases · ${hit ? 'cache' : `$${cost.toFixed(4)}`}`,
+          `    Keyword overview: ${items.length} phrases · ${hit ? 'cache' : `${cost} Firecrawl credits`}`,
         ),
       );
     }

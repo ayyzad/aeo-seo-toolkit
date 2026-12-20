@@ -1,12 +1,12 @@
 #!/usr/bin/env tsx
 /**
- * Social intelligence: organic Instagram, TikTok and Facebook posts via Apify.
+ * Social intelligence: organic Instagram, TikTok and Facebook posts via Firecrawl (ScrapeCreators).
  * Scrapes competitor (and optionally your own) accounts, normalizes posts, writes a
  * snapshot. The ontology matches each post's caption and transcript against the
  * site's themes, so the rules can see which angles competitors win engagement on.
  *
  * Accounts: sites/<id>/social-accounts.json. Themes: sites/<id>/ontology/maps/themes.json.
- * Needs APIFY_TOKEN; --dry-run needs nothing.
+ * Needs FIRECRAWL_API_KEY; --dry-run needs nothing.
  *
  * Usage:
  *   npm run social                         # all enabled accounts
@@ -15,17 +15,19 @@
  *   npm run social -- --account steamwell-instagram   # single account (id or @user)
  *   npm run social -- --account steamwell_coffee --account grindhouse-tiktok
  *   npm run social -- --platform instagram
- *   npm run social -- --dry-run            # list accounts, no Apify calls
+ *   npm run social -- --dry-run            # list accounts and the credit cost, no calls
  *   npm run social -- --verbose
- *   npm run social -- --force              # bypass Apify cache (re-spend)
+ *   npm run social -- --force              # bypass the 7-day cache (re-spend)
  */
 
 import chalk from 'chalk';
 import { parseArgs } from 'node:util';
-import { isApifyConfigured } from '../../shared/lib/apify.js';
+import { creditsFor, isFirecrawlConfigured } from '../../shared/lib/alexandria.js';
 import { DEFAULT_SITE_ID } from '../safe-args.js';
 import {
   scrapeSocialAccounts,
+  buildActorInput,
+  maxPagesFor,
   buildSocialSnapshot,
   writeSocialSnapshot,
   loadSocialRegistry,
@@ -122,21 +124,27 @@ async function main() {
       `  ${tag}  ${a.platform.padEnd(10)} @${a.username.padEnd(18)} ${chalk.dim(a.brand || a.label || a.id)}${off}`,
     );
   }
-  console.log(chalk.dim(`\n  Actors: IG=${registry.actors.instagram}  TT=${registry.actors.tiktok}`));
-  console.log(chalk.dim(`  Posts per account: ${limit ?? registry.resultsLimit}\n`));
+  const perAccount = limit ?? registry.resultsLimit;
+  const pages = maxPagesFor(perAccount);
+  const firstPages = accounts.reduce((s, a) => s + creditsFor(buildActorInput(a, perAccount)), 0);
+  console.log(chalk.dim(`\n  Posts per account: ${perAccount}`));
+  console.log(
+    chalk.dim(
+      `  Cost: ${firstPages} Firecrawl credits for first pages, up to ${firstPages * pages} at ${pages} pages per account (cached calls are free)\n`,
+    ),
+  );
 
   if (dryRun) {
-    console.log(chalk.dim('Dry run, no Apify calls.\n'));
+    console.log(chalk.dim('Dry run, no Firecrawl calls.\n'));
     return;
   }
 
-  if (!isApifyConfigured()) {
-    console.error(chalk.red('APIFY_TOKEN not set in .env'));
-    console.error(chalk.dim('Create a token at https://console.apify.com/account/integrations and set APIFY_TOKEN in .env\n'));
+  if (!isFirecrawlConfigured()) {
+    console.error(chalk.red('FIRECRAWL_API_KEY not set in .env (npm run doctor)\n'));
     process.exit(1);
   }
 
-  console.log(chalk.cyan('Scraping via Apify…\n'));
+  console.log(chalk.cyan('Scraping via Firecrawl…\n'));
   const result = await scrapeSocialAccounts({
     siteId,
     accountIds: accountSelectors.length ? accountSelectors : undefined,

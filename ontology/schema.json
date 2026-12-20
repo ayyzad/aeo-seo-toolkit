@@ -42,6 +42,8 @@
     "aeo-gap",
     "conversion-gap",
     "channel-yield",
+    "local-gap",
+    "product-gap",
     "thin"
   ],
   "matchPolicy": "certain-or-blank; candidateMatch never alone drives must-act opportunities",

@@ -1,5 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
-import { optional } from '../shared/config.js';
+import { createClaudeClient, isClaudeConfigured, routeModel } from '../shared/lib/claude-client.js';
 import { extractClaudeOutput, type EngineAnswer } from './aeo/citations.js';
 
 // The panel proxies what a consumer gets from Claude: the current Sonnet with
@@ -14,16 +14,14 @@ let _client: Anthropic | null = null;
 
 function getClient(): Anthropic {
   if (!_client) {
-    const apiKey = optional('ANTHROPIC_API_KEY', '');
-    if (!apiKey) throw new Error('ANTHROPIC_API_KEY is required for the Claude AEO engine');
-    _client = new Anthropic({ apiKey, timeout: 180_000 });
+    _client = createClaudeClient({ timeout: 180_000 });
   }
   return _client;
 }
 
-/** Skip the engine cleanly (never fail the scan) when no key is set. */
+/** Skip the engine cleanly (never fail the scan) when Claude can't be reached (no key, no gateway flag). */
 export function isClaudeSearchConfigured(): boolean {
-  return !!optional('ANTHROPIC_API_KEY', '');
+  return isClaudeConfigured();
 }
 
 /**
@@ -38,7 +36,7 @@ export async function askClaudeWithSearch(query: string): Promise<EngineAnswer> 
 
   for (let turn = 0; turn <= MAX_CONTINUATIONS; turn++) {
     const response = await client.messages.create({
-      model: CLAUDE_AEO_MODEL,
+      model: routeModel(CLAUDE_AEO_MODEL),
       max_tokens: 16000,
       tools: [WEB_SEARCH_TOOL],
       messages,

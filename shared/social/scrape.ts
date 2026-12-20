@@ -1,17 +1,12 @@
 /**
- * Scrape social accounts via Apify and normalize into SocialPost[].
+ * Scrape social accounts via Firecrawl (ScrapeCreators user posts) and normalize into SocialPost[].
  */
 
 import chalk from 'chalk';
-import { runActorAndGetItems } from '../lib/apify.js';
-import {
-  actorForPlatform,
-  enabledAccounts,
-  loadSocialRegistry,
-  resolveAccounts,
-} from './registry.js';
+import { alexandriaOne, type AlexandriaCall } from '../lib/alexandria.js';
+import { enabledAccounts, loadSocialRegistry, resolveAccounts } from './registry.js';
 import { normalizeApifyItem } from './normalize.js';
-import type { SocialAccountConfig, SocialPost, SocialRegistry } from './types.js';
+import type { SocialAccountConfig, SocialPlatform, SocialPost, SocialRegistry } from './types.js';
 
 export interface ScrapeOptions {
   siteId: string;
@@ -23,10 +18,10 @@ export interface ScrapeOptions {
   role?: 'own' | 'competitor';
   platform?: 'instagram' | 'tiktok' | 'facebook';
   resultsLimit?: number;
-  /** Timeout per actor run */
+  /** Retired (Apify actor run timeout); ignored. */
   timeoutMs?: number;
   verbose?: boolean;
-  /** Bypass Apify intel-cache */
+  /** Bypass the 7-day intel cache */
   force?: boolean;
 }
 
@@ -37,45 +32,89 @@ export interface ScrapeResult {
   registry: SocialRegistry;
 }
 
+const CAPABILITY: Record<SocialPlatform, string> = {
+  instagram: 'instagram/user-posts',
+  tiktok: 'tiktok/user-videos',
+  facebook: 'facebook/profile-posts',
+};
+
+/** Pages are about a dozen posts; a run reads at most this many pages per account (1 credit each). */
+const POSTS_PER_PAGE = 12;
+const MAX_PAGES = 5;
+
+/** Most pages (calls) one account can cost for a posts limit. */
+export function maxPagesFor(resultsLimit: number): number {
+  return Math.min(MAX_PAGES, Math.max(1, Math.ceil(resultsLimit / POSTS_PER_PAGE)));
+}
+
 /**
- * Build Apify actor input for a single account.
- * Inputs follow common store actor schemas; override actors in social-accounts.json if shapes differ.
+ * The first-page Firecrawl call for one account (ScrapeCreators, 1 credit). `cursor` asks for a later page.
+ * resultsLimit is applied after the fetch (the API has no page-size option).
  */
 export function buildActorInput(
   account: SocialAccountConfig,
-  resultsLimit: number,
-): Record<string, unknown> {
+  _resultsLimit: number,
+  cursor?: string,
+): AlexandriaCall {
   const user = account.username;
-
+  const capability = CAPABILITY[account.platform];
   if (account.platform === 'instagram') {
-    return {
-      directUrls: [`https://www.instagram.com/${user}/`],
-      resultsType: 'posts',
-      resultsLimit,
-      searchType: 'user',
-      addParentData: false,
-    };
+    return { provider: 'scrapecreators', capability, options: { handle: user, trim: true, ...(cursor ? { next_max_id: cursor } : {}) } };
   }
-
   if (account.platform === 'tiktok') {
-    // clockworks/tiktok-scraper (+ free-tiktok-scraper) accept profiles.
-    // Subtitles on so we can analyze spoken content when the actor returns them.
-    return {
-      profiles: [user],
-      resultsPerPage: resultsLimit,
-      shouldDownloadVideos: false,
-      shouldDownloadCovers: false,
-      shouldDownloadSubtitles: true,
-      shouldDownloadSlideshowImages: false,
-    };
+    return { provider: 'scrapecreators', capability, options: { handle: user, sort_by: 'latest', trim: true, ...(cursor ? { max_cursor: cursor } : {}) } };
   }
-
   // Facebook page posts (first-class — same as IG/TT)
-  return {
-    startUrls: [{ url: `https://www.facebook.com/${user}` }],
-    resultsLimit,
-    captionText: true,
-  };
+  return { provider: 'scrapecreators', capability, options: { url: `https://www.facebook.com/${user}`, ...(cursor ? { cursor } : {}) } };
+}
+
+type Row = Record<string, any>;
+
+const isoFromUnix = (v: unknown) =>
+  typeof v === 'number' && Number.isFinite(v) ? new Date(v * (v < 1e12 ? 1000 : 1)).toISOString() : undefined;
+
+/** One page's rows, mapped to the row shape normalizeApifyItem reads, and the next-page cursor. */
+export function readSocialPage(platform: SocialPlatform, data: Row | null | undefined): { rows: Row[]; next?: string } {
+  if (platform === 'instagram') {
+    const rows = (Array.isArray(data?.items) ? data!.items : []).map((r: Row) => ({
+      id: r?.id,
+      shortCode: r?.code,
+      url: r?.url ?? (r?.code ? `https://www.instagram.com/p/${r.code}/` : undefined),
+      likesCount: r?.like_count,
+      commentsCount: r?.comment_count,
+      videoPlayCount: r?.play_count ?? r?.ig_play_count,
+      caption: typeof r?.caption === 'string' ? r.caption : r?.caption?.text,
+      timestamp: isoFromUnix(r?.taken_at),
+      // Shares are not in the contract: 0.
+    }));
+    const next = data?.more_available !== false && data?.next_max_id ? String(data.next_max_id) : undefined;
+    return { rows, next };
+  }
+  if (platform === 'tiktok') {
+    const rows = (Array.isArray(data?.aweme_list) ? data!.aweme_list : []).map((r: Row) => ({
+      id: r?.aweme_id ?? r?.id,
+      url: r?.share_url?.split?.('?')[0],
+      diggCount: r?.statistics?.digg_count,
+      commentCount: r?.statistics?.comment_count,
+      shareCount: r?.statistics?.share_count,
+      playCount: r?.statistics?.play_count,
+      text: r?.desc,
+      createTime: r?.create_time,
+      // Subtitle text is not in this response (the Apify actor downloaded subtitles): transcript stays empty.
+    }));
+    const next = data?.has_more !== false && data?.has_more !== 0 && data?.max_cursor ? String(data.max_cursor) : undefined;
+    return { rows, next };
+  }
+  const rows = (Array.isArray(data?.posts) ? data!.posts : []).map((r: Row) => ({
+    id: r?.id,
+    url: r?.url ?? r?.permalink,
+    reactionCount: r?.reactionCount,
+    comments: r?.commentCount,
+    // Shares and video views are not in the contract: 0.
+    text: r?.text,
+    time: isoFromUnix(r?.publishTime),
+  }));
+  return { rows, next: data?.cursor ? String(data.cursor) : undefined };
 }
 
 export async function scrapeSocialAccounts(opts: ScrapeOptions): Promise<ScrapeResult> {
@@ -108,33 +147,33 @@ export async function scrapeSocialAccounts(opts: ScrapeOptions): Promise<ScrapeR
       if (opts.verbose) {
         console.log(chalk.dim(`  Scraping ${account.platform} @${account.username} (${account.role})…`));
       }
-      const actorId = actorForPlatform(registry, account.platform);
-      const input = buildActorInput(account, limit);
-      const { items, fromCache } = await runActorAndGetItems<Record<string, unknown>>(
-        actorId,
-        input,
-        {
-          timeoutMs: opts.timeoutMs ?? 8 * 60 * 1000,
-          itemLimit: limit * 2,
+      const accountPosts: SocialPost[] = [];
+      const ids = new Set<string>();
+      let rawCount = 0;
+      let cursor: string | undefined;
+      for (let page = 0; page < maxPagesFor(limit) && accountPosts.length < limit; page++) {
+        const data = await alexandriaOne<Row>(buildActorInput(account, limit, cursor), {
           force: opts.force,
           verbose: opts.verbose,
-        },
-      );
-      if (opts.verbose && fromCache) {
-        console.log(chalk.dim(`    (from cache)`));
-      }
-
-      let count = 0;
-      for (const item of items) {
-        const post = normalizeApifyItem(item, account);
-        if (post) {
-          posts.push(post);
-          count++;
+        });
+        const { rows, next } = readSocialPage(account.platform, data);
+        rawCount += rows.length;
+        const before = accountPosts.length;
+        for (const row of rows) {
+          const post = normalizeApifyItem(row, account);
+          if (post && !ids.has(post.id) && accountPosts.length < limit) {
+            ids.add(post.id);
+            accountPosts.push(post);
+          }
         }
+        // Stop at the last page, or when a page brought nothing new (a cursor that repeats the feed).
+        if (!next || next === cursor || accountPosts.length === before) break;
+        cursor = next;
       }
+      posts.push(...accountPosts);
       scraped.push(account.id);
       if (opts.verbose) {
-        console.log(chalk.dim(`    → ${count} posts from ${items.length} raw items`));
+        console.log(chalk.dim(`    → ${accountPosts.length} posts from ${rawCount} raw items`));
       }
     } catch (err: any) {
       const message = err?.message || String(err);

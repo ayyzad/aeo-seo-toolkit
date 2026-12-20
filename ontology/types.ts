@@ -47,6 +47,10 @@ export type OpportunityType =
   | 'conversion-gap'
   /** A channel whose visitors convert at a rate that clears the site's: grow it. */
   | 'channel-yield'
+  /** Local business: name, address or phone that differ between pages, missing local data, or absent from the map pack. */
+  | 'local-gap'
+  /** Online store: product pages without the product data shopping results and AI answers read, or absent from product results. */
+  | 'product-gap'
   | 'thin';
 
 export type MetricSource =
@@ -65,6 +69,10 @@ export type MetricSource =
   /** A storefront or marketplace listing's own metrics (taps, views). */
   | 'app-store'
   | 'map'
+  /** The site's own pages, read directly (local NAP, product markup). */
+  | 'site'
+  /** Search results: the map pack, shopping results. */
+  | 'serp'
   | 'derived';
 
 export interface OntObject {
@@ -94,6 +102,20 @@ export interface DecisionEvidence {
   source: MetricSource;
   objectId?: OntId;
   summary: string;
+}
+
+/**
+ * What drove a piece of work: what AI answers show (aeo), search and site data alone (seo: Search
+ * Console, GA4, keyword data, listings, competitor intel), or both together (aeo+seo).
+ */
+export type Driver = 'aeo' | 'seo' | 'aeo+seo';
+
+export const DRIVER_LABEL: Record<Driver, string> = { aeo: 'AEO', seo: 'SEO', 'aeo+seo': 'AEO + SEO' };
+
+/** AEO when every source is an AI answer, SEO when none is, AEO + SEO when the work rests on both. */
+export function driverOf(sources: readonly string[]): Driver {
+  const ai = sources.includes('aeo');
+  return ai && sources.some((s) => s !== 'aeo') ? 'aeo+seo' : ai ? 'aeo' : 'seo';
 }
 
 export interface Decision {
@@ -126,6 +148,8 @@ export interface Decision {
   held?: string;
   /** What the ledger already knows about this work. fold = add this as evidence to that action, not a new one. */
   ledger?: { actionId: string; status: string; outcome: string | null; note: string; fold?: boolean };
+  /** What drove it (driverOf its sources), set once the sources are final. */
+  driver?: Driver;
   /** The tactic's measured record, when it changed the score. */
   trackRecord?: { worked: number; measured: number; factor: number };
 }

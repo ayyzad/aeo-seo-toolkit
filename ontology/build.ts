@@ -7,13 +7,17 @@ import type { CompetitorContentSnapshot } from '../shared/competitor-content/typ
 import type { KeywordIntelSnapshot } from '../shared/keyword-intel/types.js';
 import type { AdsIntelSnapshot } from '../shared/ads-intel/types.js';
 import type { SocialSnapshot } from '../shared/social/types.js';
+import type { LocalSnapshot } from '../shared/local/types.js';
+import type { StoreSnapshot } from '../shared/store/types.js';
 import { GraphBuilder } from './graph.js';
 import { loadOntologyMaps, seedMapObjects } from './maps.js';
 import { listLoadedSeeds, loadSeedJson } from './load-seeds.js';
 import { checkInvariants } from './invariants.js';
-import { synthesizeDecisions } from '../decisions/rules/seo.js';
+import { boostByPageValue, synthesizeDecisions } from '../decisions/rules/seo.js';
+import { synthesizeLocalDecisions } from '../decisions/rules/local.js';
+import { synthesizeStoreDecisions } from '../decisions/rules/store.js';
 import { foldKeywordGaps, mergeSameWork, synthesizeAeoDecisions, type AeoSeed } from '../decisions/rules/aeo.js';
-import { checkAgainstLedger } from '../decisions/ledger-check.js';
+import { checkAgainstLedger, type LedgerData } from '../decisions/ledger-check.js';
 import { loadCanonical } from './canonical.js';
 import { ingestSeoSnapshot } from './ingest/seo.js';
 import { ingestRedditSnapshot } from './ingest/reddit.js';
@@ -23,10 +27,14 @@ import { ingestSingularSnapshot, type SingularSeed } from './ingest/singular.js'
 import { ingestAppStoreSnapshot, type AppStoreSeedShape } from './ingest/app-store.js';
 import { ingestAdsSnapshot } from './ingest/ads.js';
 import { ingestSocialSnapshot } from './ingest/social.js';
-import type { IntelligenceReport, OntGraph } from './types.js';
+import { ingestLocalSnapshot } from './ingest/local.js';
+import { ingestStoreSnapshot } from './ingest/store.js';
+import { DRIVER_LABEL, driverOf, type IntelligenceReport, type OntGraph } from './types.js';
 
 export interface BuildIntelligenceOptions {
   siteId: string;
+  /** The action ledger and its learnings, loaded from the database (decisions/ledger/store.mjs). */
+  ledger: LedgerData;
   /** When true, still build from maps if no seeds */
   allowEmptySeeds?: boolean;
 }
@@ -81,6 +89,14 @@ export function buildIntelligence(opts: BuildIntelligenceOptions): BuildIntellig
   const social = loadSeedJson<SocialSnapshot>(siteId, 'social');
   if (social) ingestSocialSnapshot(g, siteId, social, maps);
 
+  // Business-type sources (SiteConfig.siteType): a local business's NAP and map results, a store's product data
+  // and shopping results. Present only when `npm run local-presence` / `store-presence` has run for the site.
+  const local = loadSeedJson<LocalSnapshot>(siteId, 'local');
+  if (local) ingestLocalSnapshot(g, siteId, local, maps);
+
+  const store = loadSeedJson<StoreSnapshot>(siteId, 'store');
+  if (store) ingestStoreSnapshot(g, siteId, store, maps);
+
   // Pre-check before opportunities (opportunities add objects)
   let inv = checkInvariants(g.build());
   if (inv.errors.length) {
@@ -100,13 +116,20 @@ export function buildIntelligence(opts: BuildIntelligenceOptions): BuildIntellig
     }
   }
 
-  const seoDecisions = synthesizeDecisions(g, siteId, windowId);
+  const seoDecisions = [
+    ...synthesizeDecisions(g, siteId, windowId),
+    ...(local ? synthesizeLocalDecisions(g, local.meta.window.id) : []),
+    ...(store ? synthesizeStoreDecisions(g, store.meta.window.id) : []),
+  ];
 
   // AEO: what AI answers show, as decisions in the ledger's vocabulary.
   const canonical = loadCanonical(siteId);
   const aeo = loadSeedJson<AeoSeed>(siteId, 'aeo');
   const ownName = maps.brands.find((b) => b.role === 'own')?.name ?? siteId;
-  const aeoDecisions = aeo ? synthesizeAeoDecisions(aeo, canonical, ownName, { neverName: getSite(siteId).neverName }) : [];
+  // Work on a page that earns visits and converts ranks above the same work on a page that does not.
+  const aeoDecisions = aeo
+    ? boostByPageValue(synthesizeAeoDecisions(aeo, canonical, ownName, { neverName: getSite(siteId).neverName }), g, siteId, getSite(siteId).domain)
+    : [];
 
   // Re-check after opportunities
   const graph = g.build();
@@ -115,9 +138,11 @@ export function buildIntelligence(opts: BuildIntelligenceOptions): BuildIntellig
   const host = `https://${getSite(siteId).domain}`;
   // A keyword gap whose intent group already has a new page decided, or a cited page of ours, joins that work.
   const seoFolded = foldKeywordGaps(seoDecisions, aeoDecisions, aeo, canonical);
-  const { kept, suppressed } = checkAgainstLedger(siteId, [...seoFolded, ...aeoDecisions], graph, canonical, host);
+  const { kept, suppressed } = checkAgainstLedger(siteId, [...seoFolded, ...aeoDecisions], graph, canonical, host, opts.ledger);
   // SEO and AEO can land on the same work (a conversion gap and a rival-first page): one decision.
   const decisions = mergeSameWork(kept).sort((a, b) => b.score - a.score);
+  // Every action says what drove it: AI answers, search and site data, or both.
+  for (const d of [...decisions, ...suppressed.map((x) => x.decision)]) d.driver = driverOf(d.sources);
   inv = checkInvariants(graph);
 
   // Opportunity supports: ensure every Opportunity has ≥1 supports or evidence in decision
@@ -213,7 +238,7 @@ function renderDecisionsMarkdown(report: IntelligenceReport): string {
     lines.push(`- **Score:** ${d.score}`);
     lines.push(`- **Action:** \`${d.action}\``);
     lines.push(`- **Subject:** \`${d.subjectId}\``);
-    lines.push(`- **Sources:** ${d.sources.join(', ')}`);
+    lines.push(`- **Driven by:** ${DRIVER_LABEL[d.driver ?? driverOf(d.sources)]} (${d.sources.join(', ')})`);
     if (d.kind) lines.push(`- **Work:** ${d.kind}/${d.tactic}${d.target ? ` on ${d.target}` : ''} (subject \`${d.subject ?? '?'}\`)`);
     if (d.trackRecord) lines.push(`- **Track record:** ${d.tactic} worked ${d.trackRecord.worked} of ${d.trackRecord.measured}; score ×${d.trackRecord.factor}`);
     if (d.ledger) lines.push(`- **Ledger:** ${d.ledger.note} (${d.ledger.actionId}, ${d.ledger.status})`);
@@ -226,7 +251,7 @@ function renderDecisionsMarkdown(report: IntelligenceReport): string {
   }
   if (report.suppressed?.length) {
     lines.push(`## Held back by the ledger or a site rule (${report.suppressed.length})`, '');
-    for (const x of report.suppressed) lines.push(`- [${x.decision.type}] ${x.decision.title}: ${x.reason}`);
+    for (const x of report.suppressed) lines.push(`- [${x.decision.type}, ${DRIVER_LABEL[x.decision.driver ?? driverOf(x.decision.sources)]}] ${x.decision.title}: ${x.reason}`);
     lines.push('');
   }
   return lines.join('\n');

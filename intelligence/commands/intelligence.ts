@@ -20,6 +20,7 @@ import chalk from 'chalk';
 import { parseArgs } from 'node:util';
 import { buildIntelligence, type OpportunityType } from '../../ontology/index.js';
 import { DEFAULT_SITE_ID } from '../safe-args.js';
+import { loadLearnings, loadLedger } from '../../decisions/ledger/store.mjs';
 
 const { values: args } = parseArgs({
   options: {
@@ -37,7 +38,9 @@ const typeFilter = args.type as OpportunityType | undefined;
 async function main() {
   console.log(chalk.bold(`\n=== Intelligence Ontology — ${siteId} ===\n`));
 
-  const { report, derivedDir } = buildIntelligence({ siteId });
+  // The ledger (Postgres) decides what is already tracked, waiting on a result or not to repeat.
+  const [{ actions }, learned] = await Promise.all([loadLedger(siteId), loadLearnings(siteId)]);
+  const { report, derivedDir } = buildIntelligence({ siteId, ledger: { actions, learned } });
 
   console.log(chalk.cyan('Seeds loaded'));
   if (report.seedsLoaded.length === 0) {

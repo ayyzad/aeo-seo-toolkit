@@ -5,8 +5,8 @@
  * Classification is taken from each command's imports and header, not guessed:
  *
  *   free       Google (GSC / GA4 / URL Inspection) + content-store reads + local
- *              files. Default cheap pass. No DataForSEO / Serper / Exa /
- *              Firecrawl / Apify, and no LLM calls. Optional connectors (Singular,
+ *              files. Default cheap pass. No paid Firecrawl
+ *              calls, and no LLM calls. Optional connectors (Singular,
  *              App Store Connect) sit here too but are SKIPPED unless their env
  *              keys are set (`requiresEnv`).
  *   search     free + search paid APIs only (`keyword-intel`, `ranks`,
@@ -32,6 +32,8 @@
  * Never auto-run: produce, generate, drafts, review (that orchestrator writes drafts and would
  * duplicate check-meta/check-content), intel-act (plan it yourself after).
  */
+
+import type { SiteType } from '../shared/sites/types.js';
 
 export const SUITE_IDS = ['free', 'search', 'market', 'full-suite'] as const;
 export type SuiteId = (typeof SUITE_IDS)[number];
@@ -113,6 +115,8 @@ export interface SuiteStepDef {
    * keys are missing is SKIPPED (shown with the reason), never run and never failed.
    */
   requiresEnv?: string[];
+  /** Run only for these SiteConfig.siteType values (local-presence for 'local', store-presence for 'store'). */
+  siteTypes?: SiteType[];
 }
 
 export interface ResolvedStep {
@@ -235,6 +239,36 @@ export const SUITE_STEPS: readonly SuiteStepDef[] = [
     args: ['--agent-check'],
   },
   {
+    script: 'local-presence',
+    from: 'free',
+    cost: 'free',
+    why: 'Plain fetch of the site\'s own pages: name, address and phone on each, and the LocalBusiness markup (shared/local/nap.ts). Local businesses only (siteType "local"). Ontology seed (local-snapshots).',
+    args: ['--free'],
+    siteTypes: ['local'],
+    upgradeFrom: {
+      market: {
+        args: [],
+        cost: 'paid-api',
+        why: 'Adds map results for each local.mapsQueries entry: Firecrawl firecrawl-maps businesses/search, 10 credits a query (shared/local/maps.ts).',
+      },
+    },
+  },
+  {
+    script: 'store-presence',
+    from: 'free',
+    cost: 'free',
+    why: 'Plain fetch of the product pages: schema.org Product and Offer data (shared/store/product.ts). Online stores only (siteType "store"). Ontology seed (store-snapshots).',
+    args: ['--free'],
+    siteTypes: ['store'],
+    upgradeFrom: {
+      market: {
+        args: [],
+        cost: 'paid-api',
+        why: 'Adds shopping results for each store.shoppingQueries entry: Firecrawl cloro search/google product cards, 5 credits a query (shared/store/shopping.ts).',
+      },
+    },
+  },
+  {
     script: 'page-meta',
     from: 'free',
     cost: 'free',
@@ -252,7 +286,7 @@ export const SUITE_STEPS: readonly SuiteStepDef[] = [
     script: 'optimize-content',
     from: 'free',
     cost: 'free',
-    why: 'diagnoseArticles is GSC-only; --diagnose-only returns before enhanceArticle (Claude + Serper).',
+    why: 'diagnoseArticles is GSC-only; --diagnose-only returns before enhanceArticle (Claude + Google search via Firecrawl).',
     args: ['--diagnose-only'],
     upgradeFrom: {
       'full-suite': {
@@ -295,36 +329,36 @@ export const SUITE_STEPS: readonly SuiteStepDef[] = [
     script: 'serp-check',
     from: 'search',
     cost: 'paid-api',
-    why: 'serper.ts searchGoogleRaw + optional dataforseo getAiOverview. Not ChatGPT/Gemini.',
+    why: 'serper.ts searchGoogleRaw (Cloro Google search via Firecrawl, 5 credits) + getAiOverview (+2). Not ChatGPT/Gemini.',
   },
 
-  // ── market: community / competitive paid tools (Apify + Exa) ─────────
+  // ── market: community / competitive paid tools (Firecrawl) ─────────
   {
     script: 'reddit',
     from: 'market',
     cost: 'paid-api',
-    why: 'apify.ts curated subreddits. Ontology seed (reddit-snapshots).',
+    why: 'Firecrawl (ScrapeCreators) Reddit search, curated subreddit feeds and the busiest brand/competitor comment threads, 1 Firecrawl credit per call. Needs FIRECRAWL_API_KEY (fails without it). Responses are cached 7 days, --force re-spends. Ontology seed (reddit-snapshots).',
     acceptsForce: true,
   },
   {
     script: 'competitor-content',
     from: 'market',
     cost: 'paid-api',
-    why: 'exa.ts semantic discovery; Firecrawl only if Exa returns no body. Ontology seed.',
+    why: 'exa.ts discovery through Firecrawl web search (with page contents). Ontology seed.',
     acceptsForce: true,
   },
   {
     script: 'ads-intel',
     from: 'market',
     cost: 'paid-api',
-    why: 'apify.ts runs a Meta Ad Library and a Google Ads Transparency actor per advertiser in sites/<id>/ads-intel.json. Needs APIFY_TOKEN (fails without it); does nothing when no advertiser is listed. Billed per Apify actor run; responses are cached 7 days, --force re-spends. Ontology seed (ads-intel-snapshots).',
+    why: 'Firecrawl (Adyntel) reads one Meta Ad Library page and one Google Ads Transparency page per advertiser in sites/<id>/ads-intel.json, by its domain. Needs FIRECRAWL_API_KEY (fails without it); does nothing when no advertiser is listed. 5 Firecrawl credits per Meta page and 10 per Google page (copy text included), empty pages free; responses are cached 7 days, --force re-spends. Ontology seed (ads-intel-snapshots).',
     acceptsForce: true,
   },
   {
     script: 'social',
     from: 'market',
     cost: 'paid-api',
-    why: 'apify.ts runs an Instagram, TikTok or Facebook post actor per enabled account in sites/<id>/social-accounts.json. Needs APIFY_TOKEN (fails without it); does nothing when no account is listed. Billed per Apify actor run; responses are cached 7 days, --force re-spends. Only a full run (no --account/--platform/--*-only filter) replaces latest.json, the seed the ontology reads; the rules count competitor accounts only, so list your own accounts as enabled: false to save spend. Ontology seed (social-snapshots).',
+    why: 'Firecrawl (ScrapeCreators) reads Instagram, TikTok or Facebook posts per enabled account in sites/<id>/social-accounts.json. Needs FIRECRAWL_API_KEY (fails without it); does nothing when no account is listed. 1 Firecrawl credit per page of about a dozen posts; responses are cached 7 days, --force re-spends. Only a full run (no --account/--platform/--*-only filter) replaces latest.json, the seed the ontology reads; the rules count competitor accounts only, so list your own accounts as enabled: false to save spend. Ontology seed (social-snapshots).',
     acceptsForce: true,
   },
 
@@ -333,21 +367,21 @@ export const SUITE_STEPS: readonly SuiteStepDef[] = [
     script: 'aeo-monitor',
     from: 'full-suite',
     cost: 'llm',
-    why: 'openai.ts + gemini-text.ts + analyzeGaps (Claude) + scrapePage (Firecrawl) + optional DataForSEO AIO.',
+    why: 'openai.ts + gemini-text.ts + analyzeGaps (Claude) + scrapePage (Firecrawl) + Google AI Overviews via Firecrawl.',
     requiresAeo: true,
   },
   {
     script: 'hydrate',
     from: 'full-suite',
     cost: 'llm',
-    why: 'hydrate/expand.ts askClaudeJson + coverage.ts Serper + score-keywords.ts DataForSEO. Writes queues, never publishes.',
+    why: 'hydrate/expand.ts askClaudeJson + coverage.ts Google search + score-keywords.ts DataForSEO tools, both via Firecrawl. Writes queues, never publishes.',
     requiresAeo: true,
   },
   {
     script: 'prospect',
     from: 'full-suite',
     cost: 'paid-api',
-    why: 'serper.ts searchGoogle + dataforseo getBacklinksSummary (--backlinks). Citation targets from aeo-history.json; skipped when AEO is paused.',
+    why: 'serper.ts searchGoogle + dataforseo getBacklinksSummary (--backlinks), both via Firecrawl. Citation targets from aeo-history.json; skipped when AEO is paused.',
     args: ['--backlinks'],
     acceptsForce: true,
     requiresAeo: true,
@@ -365,7 +399,7 @@ export const SUITE_STEPS: readonly SuiteStepDef[] = [
     script: 'intelligence',
     from: 'free',
     cost: 'free',
-    why: 'ontology buildIntelligence — reads local snapshots only, no paid/LLM calls.',
+    why: 'ontology buildIntelligence — reads local snapshots and the action ledger (Neon); no paid/LLM calls.',
   },
 ];
 
@@ -401,6 +435,8 @@ function applyUpgrade(def: SuiteStepDef, suite: SuiteId): Pick<ResolvedStep, 'ar
 
 export interface ResolveSuiteOptions {
   aeoEnabled?: boolean;
+  /** SiteConfig.siteType; steps limited to other types are skipped. Default 'website'. */
+  siteType?: SiteType;
   /** Environment used to check `requiresEnv`. Defaults to process.env. */
   env?: Record<string, string | undefined>;
   only?: string[];
@@ -428,7 +464,9 @@ export function resolveSuite(suite: SuiteId, opts: ResolveSuiteOptions = {}): Re
       requiresAeo: Boolean(def.requiresAeo),
       requiresEnv: def.requiresEnv ?? [],
     };
-    if (step.requiresAeo && !aeoEnabled) {
+    if (def.siteTypes && !def.siteTypes.includes(opts.siteType ?? 'website')) {
+      step.skipReason = `only for ${def.siteTypes.join(' or ')} sites (siteType)`;
+    } else if (step.requiresAeo && !aeoEnabled) {
       step.skipReason = 'AEO paused for this site';
     } else {
       const missing = step.requiresEnv.filter((name) => !env[name]?.trim());

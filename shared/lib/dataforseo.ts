@@ -1,13 +1,18 @@
 /**
- * DataForSEO API v3 client — keyword + competitor organic intelligence.
- * Auth: Basic (DATAFORSEO_LOGIN:DATAFORSEO_PASSWORD)
- * Docs: https://docs.dataforseo.com/v3/
+ * DataForSEO data — keyword + competitor organic intelligence.
  *
- * Responses are cached in intel-cache (default 7d) to avoid re-spend.
+ * Transport: Firecrawl Alexandria (FIRECRAWL_API_KEY), provider `dataforseo`. Each Labs/SERP/backlinks endpoint
+ * the toolkit used maps to one catalogued capability (ALEXANDRIA_ROUTES) that returns the same DataForSEO
+ * envelope (`tasks[0].result`), so the parsers below are unchanged. Cached in intel-cache (default 7d).
+ *
+ * The Google AI Overview (getAiOverview) comes from Cloro's Google search instead: the Alexandria SERP
+ * capability does not load overviews, and Cloro returns their sources as real URLs. No DataForSEO account is
+ * needed for anything.
  */
 
 import { optional } from '../config.js';
 import { withIntelCache } from './intel-cache.js';
+import { alexandria, alexandriaOne, creditsFor, isFirecrawlConfigured, type AlexandriaCall } from './alexandria.js';
 import {
   andFilterClauses,
   rankedKeywordsScopeFilters,
@@ -18,23 +23,14 @@ import {
 export type { ResearchScope, ResearchTarget } from './dataforseo-scope.js';
 export { parseResearchTarget, rankedKeywordsScopeFilters } from './dataforseo-scope.js';
 
-const BASE = 'https://api.dataforseo.com/v3';
 
 /** US Google location */
 export const DFS_LOCATION_US = 2840;
 export const DFS_LANG_EN = 'en';
 
+/** Can run the DataForSEO tools: they go through Firecrawl, so this is the Firecrawl key. */
 export function isDataForSeoConfigured(): boolean {
-  return !!(optional('DATAFORSEO_LOGIN', '') && optional('DATAFORSEO_PASSWORD', ''));
-}
-
-function authHeader(): string {
-  const login = optional('DATAFORSEO_LOGIN', '');
-  const password = optional('DATAFORSEO_PASSWORD', '');
-  if (!login || !password) {
-    throw new Error('DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD must be set in .env');
-  }
-  return `Basic ${Buffer.from(`${login}:${password}`).toString('base64')}`;
+  return isFirecrawlConfigured();
 }
 
 export interface DfsTaskResponse<T = unknown> {
@@ -42,6 +38,10 @@ export interface DfsTaskResponse<T = unknown> {
   status_code: number;
   status_message: string;
   time: string;
+  /**
+   * Through Alexandria: the Firecrawl credits this call is priced at (creditsFor), not dollars; the
+   * envelope's own `cost` is not relied on. Direct calls (getAiOverview): DataForSEO's USD cost.
+   */
   cost: number;
   tasks_count: number;
   tasks_error: number;
@@ -58,93 +58,81 @@ export interface DfsTaskResponse<T = unknown> {
   }>;
 }
 
+/** DataForSEO endpoint → Alexandria capability (provider `dataforseo`). */
+export const ALEXANDRIA_ROUTES: Record<string, string> = {
+  '/dataforseo_labs/google/ranked_keywords/live': 'domains/ranked-keywords',
+  '/dataforseo_labs/google/domain_rank_overview/live': 'domains/overview',
+  '/dataforseo_labs/google/competitors_domain/live': 'domains/competitors',
+  '/dataforseo_labs/google/keyword_suggestions/live': 'keywords/suggestions',
+  '/serp/google/organic/live/regular': 'serp/google-organic',
+  '/backlinks/summary/live': 'backlinks/summary',
+};
+
+/** The Alexandria contracts take `filters` as a JSON string, not an array; and cap `limit` at 700, SERP `depth` at 100. */
+export function toAlexandriaOptions(task: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...task };
+  if (Array.isArray(out.filters)) {
+    if (out.filters.length === 0) delete out.filters;
+    else out.filters = JSON.stringify(out.filters);
+  }
+  if (typeof out.limit === 'number') out.limit = Math.min(out.limit, 700);
+  if (typeof out.depth === 'number') out.depth = Math.min(out.depth, 100);
+  return out;
+}
+
+/** The capability returns the envelope; tolerate a bare `tasks` array too. */
+function asEnvelope<T>(data: unknown): DfsTaskResponse<T> {
+  if (Array.isArray(data)) return { status_code: 20000, tasks: data } as unknown as DfsTaskResponse<T>;
+  return (data ?? { status_code: 20000, tasks: [] }) as DfsTaskResponse<T>;
+}
+
+function envelopeError(json: { status_code?: number; status_message?: string; tasks?: Array<{ status_code: number; status_message: string }> }, path: string): string | null {
+  if (json.status_code != null && json.status_code !== 20000) {
+    return `DataForSEO ${path}: ${json.status_message} (code ${json.status_code})`;
+  }
+  const failed = (json.tasks ?? []).find((t) => t.status_code != null && t.status_code !== 20000);
+  return failed ? `DataForSEO task ${path}: ${failed.status_message} (${failed.status_code})` : null;
+}
+
+type PostOpts = { force?: boolean; cacheTtlHours?: number; verbose?: boolean; onCacheHit?: () => void };
+
+/**
+ * Send tasks[0] to the Alexandria capability for `path` and return the DataForSEO envelope.
+ * Only one task per call (every caller sends one).
+ */
 export async function dataForSeoPost<T = unknown>(
   path: string,
   tasks: Record<string, unknown>[],
-  opts: { force?: boolean; cacheTtlHours?: number; verbose?: boolean; onCacheHit?: () => void } = {},
+  opts: PostOpts = {},
 ): Promise<DfsTaskResponse<T>> {
+  const capability = ALEXANDRIA_ROUTES[path];
+  if (!capability) throw new Error(`DataForSEO ${path} has no Firecrawl capability`);
   if (!isDataForSeoConfigured()) {
-    throw new Error('DataForSEO not configured');
+    throw new Error('FIRECRAWL_API_KEY is not set (DataForSEO data goes through Firecrawl)');
   }
+  const call: AlexandriaCall = { provider: 'dataforseo', capability, options: toAlexandriaOptions(tasks[0] ?? {}) };
 
-  return withIntelCache(
-    'dataforseo',
-    { path, tasks },
-    async () => {
-      const res = await fetch(`${BASE}${path}`, {
-        method: 'POST',
-        headers: {
-          Authorization: authHeader(),
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(tasks),
-      });
-      if (!res.ok) {
-        const body = await res.text();
-        throw new Error(`DataForSEO ${path} HTTP ${res.status}: ${body.slice(0, 300)}`);
-      }
-      const json = (await res.json()) as DfsTaskResponse<T>;
-      if (json.status_code !== 20000) {
-        throw new Error(
-          `DataForSEO ${path}: ${json.status_message} (code ${json.status_code})`,
-        );
-      }
-      // A task-level error inside a 20000 envelope used to be cached for 7 days.
-      const failed = (json.tasks ?? []).find((t) => t.status_code !== 20000);
-      if (failed) {
-        throw new Error(`DataForSEO task ${path}: ${failed.status_message} (${failed.status_code})`);
-      }
-      return json;
-    },
-    {
-      force: opts.force,
-      ttlHours: opts.cacheTtlHours ?? 24 * 7,
-      onHit: () => {
-        opts.onCacheHit?.();
-        if (opts.verbose) console.log(`    [cache hit] DataForSEO ${path}`);
+  let hit = false;
+  const once = (force?: boolean) =>
+    alexandriaOne<unknown>(call, {
+      ...opts,
+      force,
+      onCacheHit: () => {
+        hit = true;
       },
-      onMiss: () => {
-        if (opts.verbose) console.log(`    [cache miss] DataForSEO ${path}`);
-      },
-    },
-  );
-}
-
-/** Lightweight auth + balance probe */
-export async function probeDataForSeo(): Promise<{
-  login?: string;
-  money?: number;
-}> {
-  const res = await fetch(`${BASE}/appendix/user_data`, {
-    method: 'GET',
-    headers: { Authorization: authHeader() },
-  });
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`DataForSEO auth failed (${res.status}): ${body.slice(0, 200)}`);
+    });
+  let json = asEnvelope<T>(await once(opts.force));
+  let err = envelopeError(json, path);
+  // alexandriaOne caches whatever came back: a task-level error read from the cache is fetched again
+  // (and overwritten) rather than repeated for 7 days, as the direct client never cached one.
+  if (err && hit) {
+    hit = false;
+    json = asEnvelope<T>(await once(true));
+    err = envelopeError(json, path);
   }
-  const json = (await res.json()) as {
-    status_code: number;
-    status_message: string;
-    tasks?: Array<{
-      result?: Array<{ login?: string; money?: number | string }>;
-    }>;
-  };
-  if (json.status_code !== 20000) {
-    throw new Error(json.status_message || 'DataForSEO probe failed');
-  }
-  const row = json.tasks?.[0]?.result?.[0];
-  const moneyRaw = row?.money;
-  const money =
-    typeof moneyRaw === 'number'
-      ? moneyRaw
-      : typeof moneyRaw === 'string'
-        ? Number(moneyRaw)
-        : undefined;
-  return {
-    login: row?.login,
-    money: money != null && Number.isFinite(money) ? money : undefined,
-  };
+  if (err) throw new Error(err);
+  if (hit) opts.onCacheHit?.();
+  return { ...json, cost: creditsFor(call) };
 }
 
 // ── Normalized Labs shapes ─────────────────────────────────────────────
@@ -444,11 +432,33 @@ export interface BacklinkSummary {
   referringMainDomains: number | null;
 }
 
-const OVERVIEW_CHUNK = 100;
+/** keywords/difficulty and keywords/search-intent take up to 700 keywords; search-volume 1000. */
+const OVERVIEW_CHUNK = 700;
+
+/** Google Ads rejects a keyword over 80 characters or 10 words, so those go without volume. */
+const adsAccepts = (k: string) => k.length <= 80 && k.split(/\s+/).length <= 10;
+
+type VolumeRow = { keyword?: string; search_volume?: number | null; cpc?: number | null; competition_index?: number | null };
+type DifficultyRow = { keyword?: string; keyword_difficulty?: number | null };
+type IntentRow = { keyword?: string; keyword_intent?: { label?: string } | null };
+
+/** The rows of one capability's envelope, or null when that call failed. */
+function overviewRows<R>(r: { data?: unknown; error?: { message: string } } | undefined, nested: boolean): R[] | null {
+  if (!r || r.error) return null;
+  const env = asEnvelope<any>(r.data);
+  if (envelopeError(env, 'keywords')) return null;
+  const result = env.tasks?.[0]?.result ?? [];
+  return (nested ? (result[0]?.items ?? []) : result) as R[];
+}
 
 /**
- * Bulk volume / KD / intent for known keywords (up to 700 per Labs call;
- * we chunk at 100). Sort the input for a stable cache key.
+ * Bulk volume / KD / intent for known keywords. Labs keyword_overview has no Firecrawl twin, so each chunk
+ * is three calls in ONE request: keywords/search-volume (Google Ads: search_volume, cpc, competition_index),
+ * keywords/difficulty and keywords/search-intent, merged by keyword. Sort the input for a stable cache key.
+ *
+ * `competition` is Google Ads competition_index (0–100) scaled to 0–1, the range the Labs field had (and
+ * that getRankedKeywords / getKeywordSuggestions still return). Keywords Google Ads returns no row for
+ * keep their KD/intent with null volume/cpc/competition. `cost` is Firecrawl credits.
  */
 export async function getKeywordOverview(
   keywords: string[],
@@ -463,43 +473,87 @@ export async function getKeywordOverview(
   const unique = [...new Set(keywords.map((k) => k.trim()).filter(Boolean))];
   unique.sort((a, b) => a.localeCompare(b));
   if (unique.length === 0) return { items: [], cost: 0 };
+  if (!isDataForSeoConfigured()) {
+    throw new Error('FIRECRAWL_API_KEY is not set (DataForSEO data goes through Firecrawl)');
+  }
 
+  const location_code = opts.locationCode ?? DFS_LOCATION_US;
+  const language_code = opts.languageCode ?? DFS_LANG_EN;
   const items: KeywordOverview[] = [];
   let cost = 0;
   for (let i = 0; i < unique.length; i += OVERVIEW_CHUNK) {
     const chunk = unique.slice(i, i + OVERVIEW_CHUNK);
-    const resp = await dataForSeoPost<{
-      items?: Array<{
-        keyword?: string;
-        keyword_info?: { search_volume?: number; cpc?: number; competition?: number };
-        keyword_properties?: { keyword_difficulty?: number };
-        search_intent_info?: { main_intent?: string };
-      }>;
-    }>(
-      '/dataforseo_labs/google/keyword_overview/live',
-      [
-        {
-          keywords: chunk,
-          location_code: opts.locationCode ?? DFS_LOCATION_US,
-          language_code: opts.languageCode ?? DFS_LANG_EN,
+    const forAds = chunk.filter(adsAccepts);
+    const calls: AlexandriaCall[] = [
+      ...(forAds.length
+        ? [{ provider: 'dataforseo', capability: 'keywords/search-volume', options: { keywords: forAds, location_code, language_code } }]
+        : []),
+      { provider: 'dataforseo', capability: 'keywords/difficulty', options: { keywords: chunk, location_code, language_code } },
+      // search-intent takes no location or language.
+      { provider: 'dataforseo', capability: 'keywords/search-intent', options: { keywords: chunk } },
+    ];
+    const chunkCost = calls.reduce((s, c) => s + creditsFor(c), 0);
+    let hit = false;
+    const merged = await withIntelCache(
+      'alexandria',
+      { keywordOverview: calls },
+      async () => {
+        const results = await alexandria(calls);
+        const byCap = new Map(results.map((r) => [r.capability, r]));
+        const vol = forAds.length ? overviewRows<VolumeRow>(byCap.get('keywords/search-volume'), false) : [];
+        const kd = overviewRows<DifficultyRow>(byCap.get('keywords/difficulty'), true);
+        const intent = overviewRows<IntentRow>(byCap.get('keywords/search-intent'), true);
+        if (vol == null && kd == null && intent == null) {
+          const e = results.find((r) => r.error)?.error;
+          throw new Error(`DataForSEO keyword overview: ${e?.message ?? 'every call failed'}`);
+        }
+        if (opts.verbose) {
+          for (const r of results) if (r.error) console.log(`    ${r.capability} failed: ${r.error.message.slice(0, 120)}`);
+        }
+        return { complete: vol != null && kd != null && intent != null, rows: mergeOverview(chunk, vol ?? [], kd ?? [], intent ?? []) };
+      },
+      {
+        force: opts.force,
+        // A chunk with a failed call is not cached, so the next run fills the gap.
+        cacheIf: (v) => v.complete,
+        onHit: () => {
+          hit = true;
+          opts.onCacheHit?.();
+          if (opts.verbose) console.log(`    [cache hit] DataForSEO keyword overview (${chunk.length})`);
         },
-      ],
-      opts,
+        onMiss: () => {
+          if (opts.verbose) console.log(`    [cache miss] DataForSEO keyword overview (${chunk.length}, ${chunkCost} credits)`);
+        },
+      },
     );
-    cost += resp.cost ?? 0;
-    const result = firstResult(resp);
-    for (const it of result?.items ?? []) {
-      items.push({
-        keyword: it.keyword || '',
-        searchVolume: it.keyword_info?.search_volume ?? null,
-        cpc: it.keyword_info?.cpc ?? null,
-        competition: it.keyword_info?.competition ?? null,
-        difficulty: it.keyword_properties?.keyword_difficulty ?? null,
-        intent: it.search_intent_info?.main_intent ?? null,
-      });
-    }
+    if (!hit) cost += chunkCost;
+    items.push(...merged.rows);
   }
   return { items, cost };
+}
+
+/** One row per requested keyword that any of the three calls knew, in request order. */
+export function mergeOverview(chunk: string[], vol: VolumeRow[], kd: DifficultyRow[], intent: IntentRow[]): KeywordOverview[] {
+  const key = (k: string | undefined) => (k ?? '').trim().toLowerCase();
+  const v = new Map(vol.map((r) => [key(r.keyword), r]));
+  const d = new Map(kd.map((r) => [key(r.keyword), r]));
+  const n = new Map(intent.map((r) => [key(r.keyword), r]));
+  const out: KeywordOverview[] = [];
+  for (const k of chunk) {
+    const vr = v.get(key(k));
+    const dr = d.get(key(k));
+    const ir = n.get(key(k));
+    if (!vr && !dr && !ir) continue;
+    out.push({
+      keyword: k,
+      searchVolume: vr?.search_volume ?? null,
+      cpc: vr?.cpc ?? null,
+      competition: vr?.competition_index != null ? vr.competition_index / 100 : null,
+      difficulty: dr?.keyword_difficulty ?? null,
+      intent: ir?.keyword_intent?.label ?? null,
+    });
+  }
+  return out;
 }
 
 /** Long-tail queries that contain the seed (Labs keyword_suggestions). */
@@ -624,15 +678,14 @@ export async function getBacklinksSummary(
   } = {},
 ): Promise<{ summary: BacklinkSummary | null; cost: number }> {
   const domain = stripWww(target.replace(/^https?:\/\//, '').split('/')[0]);
-  const resp = await dataForSeoPost<{
-    items?: Array<{
-      target?: string;
-      rank?: number;
-      backlinks?: number;
-      referring_domains?: number;
-      referring_main_domains?: number;
-    }>;
-  }>(
+  type Summary = {
+    target?: string;
+    rank?: number;
+    backlinks?: number;
+    referring_domains?: number;
+    referring_main_domains?: number;
+  };
+  const resp = await dataForSeoPost<Summary & { items?: Summary[] }>(
     '/backlinks/summary/live',
     [
       {
@@ -643,7 +696,8 @@ export async function getBacklinksSummary(
     opts,
   );
   const result = firstResult(resp);
-  const it = result?.items?.[0];
+  // tasks[0].result[0] is the summary itself (per the contract); older shapes nested it under items.
+  const it = result?.items?.[0] ?? (result && result.target != null ? result : undefined);
   if (!it) return { summary: null, cost: resp.cost ?? 0 };
   return {
     summary: {
@@ -668,64 +722,48 @@ export interface AiOverviewReference {
 export interface AiOverviewResult {
   /** False when Google served no AI Overview for this query — not an error. */
   present: boolean;
-  /** Rendered overview text (markdown when DataForSEO supplies it). */
+  /** Rendered overview text (markdown when Cloro supplies it, else plain text). */
   markdown: string;
   references: AiOverviewReference[];
-  /** DataForSEO fetched the overview through a second async call. */
+  /** Always false through Cloro; kept for snapshots written by the old DataForSEO path. */
   asynchronous: boolean;
   cost: number;
 }
 
 /**
- * Pull the AI Overview (if any) out of a DataForSEO organic `items` list.
- * Exported so the parser can be tested without spending API credits.
+ * Read the AI Overview out of a Cloro Google result (`result.aioverview`: text, sources, citationPills).
+ * Exported so the parser can be tested without spending credits. Cloro returns the cited pages' real URLs
+ * (checked 2026-12-20: 52 links, no google.com redirects), so no link resolving is needed.
  */
-export function parseAiOverviewItems(
-  items: Array<Record<string, unknown>> | null | undefined,
-  cost = 0,
-): AiOverviewResult {
-  const aio = (items ?? []).find((it) => it?.type === 'ai_overview') as Record<string, any> | undefined;
-  if (!aio) {
+export function parseCloroAiOverview(result: unknown, cost = 0): AiOverviewResult {
+  const r = ((result as { result?: unknown })?.result ?? result) as Record<string, any> | null;
+  const aio = r?.aioverview as Record<string, any> | undefined;
+  if (!aio || (!aio.text && !aio.markdown && !aio.sources?.length)) {
     return { present: false, markdown: '', references: [], asynchronous: false, cost };
   }
-
-  // References live on the parent item, and older shapes nest them per
-  // component — collect both and de-duplicate by URL.
-  const raw: Array<Record<string, any>> = [
-    ...(Array.isArray(aio.references) ? aio.references : []),
-    ...(Array.isArray(aio.items)
-      ? aio.items.flatMap((c: Record<string, any>) => (Array.isArray(c?.references) ? c.references : []))
-      : []),
-  ];
-
   const seen = new Set<string>();
   const references: AiOverviewReference[] = [];
-  for (const r of raw) {
-    const url = String(r?.url ?? '').trim();
+  for (const s of [...(Array.isArray(aio.sources) ? aio.sources : []), ...(Array.isArray(aio.citationPills) ? aio.citationPills : [])]) {
+    const url = String(s?.url ?? s?.link ?? '').trim();
     if (!url || seen.has(url)) continue;
     seen.add(url);
     references.push({
       url,
-      domain: stripWww(String(r?.domain ?? hostnameOfUrl(url) ?? '')),
-      title: String(r?.title ?? ''),
-      source: r?.source ? String(r.source) : undefined,
+      domain: stripWww(String(s?.domain ?? hostnameOfUrl(url) ?? '')),
+      title: String(s?.label ?? s?.title ?? ''),
+      source: s?.source ? String(s.source) : undefined,
     });
   }
+  const markdown = String(aio.markdown ?? aio.text ?? '');
+  return { present: true, markdown, references, asynchronous: false, cost };
+}
 
-  const markdown =
-    typeof aio.markdown === 'string' && aio.markdown.trim()
-      ? aio.markdown
-      : (Array.isArray(aio.items) ? aio.items : [])
-          .map((c: Record<string, any>) => String(c?.text ?? ''))
-          .filter(Boolean)
-          .join('\n\n');
-
+/** The Cloro call behind getAiOverview: one Google results page with the AI Overview add-on (5 + 2 credits). */
+export function aiOverviewCall(keyword: string, opts: { gl?: string; hl?: string; device?: 'desktop' | 'mobile' } = {}): AlexandriaCall {
   return {
-    present: true,
-    markdown,
-    references,
-    asynchronous: aio.asynchronous_ai_overview === true,
-    cost,
+    provider: 'cloro',
+    capability: 'search/google',
+    options: { query: keyword, gl: (opts.gl ?? 'US').toUpperCase(), hl: opts.hl ?? DFS_LANG_EN, device: opts.device ?? 'desktop', include: { aioverview: { markdown: true } } },
   };
 }
 
@@ -736,19 +774,15 @@ export function parseAiOverviewItems(
  * product, and it is scored separately from the chat engines — being named in
  * an AI Overview is not the same event as being named in a ChatGPT answer.
  *
- * `load_async_ai_overview` is REQUIRED: without it the `ai_overview` item comes
- * back as a stub with no content and no references. Serper is not an
- * alternative — its `/search` returns no `aiOverview` key at all for queries
- * that DataForSEO shows carrying one at rank 1 (measured 0/8, 2026-09-08).
- *
- * `present: false` means Google showed no overview, which is a real observation
- * about the query. Callers must not fold it in with "we were not mentioned".
+ * Through Firecrawl (cloro search/google with include.aioverview, 7 credits). `present: false` means Google
+ * showed no overview, which is a real observation about the query. Callers must not fold it in with "we were
+ * not mentioned". Cached 24 hours: overviews change day to day.
  */
 export async function getAiOverview(
   keyword: string,
   opts: {
-    locationCode?: number;
-    languageCode?: string;
+    gl?: string;
+    hl?: string;
     device?: 'desktop' | 'mobile';
     force?: boolean;
     verbose?: boolean;
@@ -756,25 +790,9 @@ export async function getAiOverview(
     onCacheHit?: () => void;
   } = {},
 ): Promise<AiOverviewResult> {
-  const resp = await dataForSeoPost<{
-    items?: Array<Record<string, any>>;
-  }>(
-    '/serp/google/organic/live/advanced',
-    [
-      {
-        keyword,
-        location_code: opts.locationCode ?? DFS_LOCATION_US,
-        language_code: opts.languageCode ?? DFS_LANG_EN,
-        device: opts.device ?? 'desktop',
-        depth: 20,
-        load_async_ai_overview: true,
-      },
-    ],
-    { ...opts, cacheTtlHours: opts.cacheTtlHours ?? 24 },
-  );
-
-  const result = firstResult(resp);
-  return parseAiOverviewItems(result?.items, resp.cost ?? 0);
+  const call = aiOverviewCall(keyword, opts);
+  const data = await alexandriaOne(call, { ...opts, cacheTtlHours: opts.cacheTtlHours ?? 24 });
+  return parseCloroAiOverview(data, creditsFor(call));
 }
 
 function hostnameOfUrl(url: string): string | undefined {

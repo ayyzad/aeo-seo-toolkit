@@ -3,7 +3,7 @@ import { mkdirSync } from 'fs';
 import { resolve } from 'path';
 import type { PipelineRun, ArticleData, StageName, AeoIntel } from './pipeline/types.js';
 
-const DATA_DIR = resolve(process.cwd(), 'data');
+export const DATA_DIR = resolve(process.cwd(), 'data');
 
 const _cache = new Map<string, Database.Database>();
 

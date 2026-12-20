@@ -4,8 +4,8 @@
  * queued/recent questions. GSC only sees queries that already have impressions;
  * this checks live SERPs for the terms we actually meant to rank for.
  *
- * COSTS DataForSEO SERP credits (~$0.0006/keyword at depth 10). --limit and
- * --max-cost bound spend. Cached 24h unless --force.
+ * COSTS Firecrawl credits (DataForSEO SERP through Firecrawl, 1 credit a keyword). --limit and
+ * --max-cost (Firecrawl credits) bound spend. Cached 24h unless --force.
  *
  * Usage:
  *   npm run ranks
@@ -22,7 +22,6 @@ import { parseArgs } from 'node:util';
 import {
   getOrganicSerp,
   isDataForSeoConfigured,
-  probeDataForSeo,
 } from '../../shared/lib/dataforseo.js';
 import { getSite, getSiteDir } from '../../shared/sites/registry.js';
 import { collectRankSeeds, rankDelta, rowFromSerp, type RankRow, type RankSnapshot } from '../ranks-lib.js';
@@ -34,7 +33,7 @@ const { values: args } = parseArgs({
     cluster: { type: 'string' },
     limit: { type: 'string', default: '40' },
     depth: { type: 'string', default: '10' },
-    'max-cost': { type: 'string', default: '1' },
+    'max-cost': { type: 'string', default: '100' },
     force: { type: 'boolean', default: false },
     'dry-run': { type: 'boolean', default: false },
     json: { type: 'boolean', default: false },
@@ -46,7 +45,7 @@ const siteId = (args.site as string) || DEFAULT_SITE_ID;
 const clusterFilter = args.cluster as string | undefined;
 const limit = parseInt(String(args.limit ?? '40'), 10);
 const depth = parseInt(String(args.depth ?? '10'), 10);
-const maxCost = parseFloat(String(args['max-cost'] ?? '1'));
+const maxCost = parseFloat(String(args['max-cost'] ?? '100'));
 const force = Boolean(args.force);
 const dryRun = Boolean(args['dry-run']);
 const asJson = Boolean(args.json);
@@ -71,7 +70,7 @@ async function main() {
 
   const seeds = collectRankSeeds(siteId, clusterFilter).slice(0, limit);
   console.log(chalk.dim(`  ${seeds.length} keywords (limit ${limit})${clusterFilter ? ` · cluster ${clusterFilter}` : ''}`));
-  console.log(chalk.dim(`  depth ${depth} · max-cost $${maxCost}${force ? ' · force' : ''}\n`));
+  console.log(chalk.dim(`  depth ${depth} · max-cost ${maxCost} Firecrawl credits${force ? ' · force' : ''}\n`));
 
   if (dryRun) {
     for (const s of seeds) {
@@ -82,20 +81,7 @@ async function main() {
   }
 
   if (!isDataForSeoConfigured()) {
-    console.error(chalk.red('DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD not set\n'));
-    process.exit(1);
-  }
-
-  try {
-    const probe = await probeDataForSeo();
-    console.log(
-      chalk.dim(
-        `  Account: ${probe.login || 'ok'}` +
-          (probe.money != null ? ` · balance ~$${probe.money.toFixed(2)}` : ''),
-      ),
-    );
-  } catch (err: any) {
-    console.error(chalk.red(`Auth failed: ${err.message}\n`));
+    console.error(chalk.red('FIRECRAWL_API_KEY not set (DataForSEO SERPs go through Firecrawl)\n'));
     process.exit(1);
   }
 
@@ -106,7 +92,7 @@ async function main() {
 
   for (const seed of seeds) {
     if (spent >= maxCost) {
-      console.log(chalk.yellow(`  Spend cap reached ($${spent.toFixed(4)} ≥ --max-cost ${maxCost}); remaining keywords skipped`));
+      console.log(chalk.yellow(`  Spend cap reached (${spent} ≥ --max-cost ${maxCost} Firecrawl credits); remaining keywords skipped`));
       break;
     }
     let hit = false;
@@ -152,7 +138,7 @@ async function main() {
     const missing = rows.filter((r) => r.ourRank == null).length;
     console.log(
       chalk.dim(
-        `\n  ${rows.length} checked · ${rows.length - missing} on page 1 · ${missing} not in top ${depth} · fresh spend ~$${spent.toFixed(4)}\n`,
+        `\n  ${rows.length} checked · ${rows.length - missing} on page 1 · ${missing} not in top ${depth} · fresh spend ${spent} Firecrawl credits\n`,
       ),
     );
   }

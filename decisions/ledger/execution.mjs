@@ -24,6 +24,8 @@ export const EXECUTIONS = {
 const BY_TACTIC = {
   "list-row-pitch": "agent-drafts-person-sends",
   "review-request": "agent-drafts-person-sends",
+  // The agent writes the listing kit; a person creates the account and submits.
+  "directory-listing": "agent-drafts-person-sends",
   "guest-content": "agent-drafts-person-sends",
   "correction-request": "agent-drafts-person-sends",
   "disclosed-reply": "agent-drafts-person-sends",
@@ -35,6 +37,8 @@ const BY_TACTIC = {
   redirect: "code",
   "crawler-access": "code",
   "schema-markup": "code",
+  // A Merchant Center (or marketplace) product feed: settings in an outside service.
+  "product-feed": "dashboard-api",
 };
 
 const hostOf = (url) => {

@@ -11,21 +11,29 @@ actions; a ledger tracks what was done and whether it worked. Read `README.md` f
   decisions (`rules/`) and the ledger that tracks actions (`ledger/`). `intelligence/`: commands that pull data.
   `blog/`: article pipeline. `shared/`: clients, `content/` store (Markdown or Sanity), config. `setup/`: `npm run setup`.
 - `sites/<id>/ontology/derived/` and `latest.json` files are generated: never edit them by hand.
+- Run data (scans, snapshots, the ledger) lives in Postgres (`DATABASE_URL`, see `docs/neon.md`), not in git. Commit only
+  the hand-edited inputs. The weekly loop commits nothing.
 
 ## Jobs, and the command for each
 | The person says | You run |
 |---|---|
-| "add a site for example.com" | `npm run setup` (or follow `setup/AGENT-SETUP.md` yourself), then `npm run validate-site -- --site <id>` |
+| "add a site for example.com" / "set this up" | follow `SETUP.md` (the `add-site` skill): you run every command, the person only logs in and pastes keys |
 | "run the weekly loop" / "what changed?" | the `weekly-loop` skill |
-| "what should I fix first?" | `npm run ledger -- list --site <id>` (ranked); explain the top few with their evidence |
+| "what should I fix first?" | `npm run ledger -- list --site <id>` (ranked); explain the top few with their evidence and what drove each: AEO (AI answers), SEO (search and site data) or AEO + SEO |
 | "I did X" | `npm run ledger -- mark --site <id> --id <action id> --status done --what "<what changed>"` |
 | "did it work?" | `npm run ledger -- check --site <id>`, then `npm run ledger -- learn --site <id>` |
 | "write an article on X" | the `write-article` skill |
 | "check my setup / keys" | `npm run doctor` |
+| "I did X" (no action for it yet) | `npm run ledger -- log --site <id> --tactic <tactic> --target <url> --title "<what>" --what "<what changed>"` |
+| "show me everything" / "export it" | `npm run export -- --site <id> --format md` (or `json`) |
+| "is the data in sync?" | `npm run data -- status --site <id>` (`pull` / `push`); the article pipeline's own copy: `npm run db-sync` |
+| "check our local listing / product pages" | `npm run local-presence` / `npm run store-presence -- --site <id>` (`--dry-run` for the credits) |
 
 ## Rules
-- **Costs money.** `aeo-analyze` (collects answers through Firecrawl, 5 credits each), `aeo-monitor`, `keyword-intel`, `reddit`, `competitor-content` and the article pipeline call paid APIs.
-  Say what a command will cost (the command prints it) and get a yes before running one. The ontology and ledger commands are free.
+- **Costs money.** Outside data goes through Firecrawl and costs credits: `aeo-analyze` (5 credits an answer), `ranks`,
+  `keyword-intel`, `prospect`, `reddit`, `social`, `ads-intel`, `competitor-content`, `serp-check`, the map and shopping
+  results of `local-presence` / `store-presence`, and the article pipeline. Run the `--dry-run` first (it prints the
+  credits), say the total and get a yes. The ontology, ledger, export and data commands are free.
 - **Never invent facts about a business.** Every fact in `ontology/maps/facts.json` needs a source URL you read. Wrong-claim detection depends on it.
 - **Ledger actions stay individual.** Never bundle several actions into one, and never mark one done that the person did not do.
 - **Question ids are stable.** Rewording a panel question means a new id, or trends stop comparing like with like.

@@ -1,21 +1,22 @@
 # Competitor ads and competitor social posts
 
-Two optional sources. Both scrape public pages through [Apify](https://apify.com), and both answer the same question:
+Two optional sources. Both read public pages through Firecrawl's library (Adyntel for ads, ScrapeCreators for social
+posts), and both answer the same question:
 **which themes do your rivals push, and which ones are nobody's?** Leave them out and everything else still works.
 
 | | Competitor ads | Competitor social |
 |---|---|---|
 | Command | `npm run ads-intel -- --site <id>` | `npm run social -- --site <id>` |
-| Reads | Meta Ad Library, Google Ads Transparency | Instagram, TikTok, Facebook posts (TikTok subtitles when the actor returns them) |
-| Key | `APIFY_TOKEN` | `APIFY_TOKEN` |
+| Reads | Meta Ad Library, Google Ads Transparency | Instagram, TikTok, Facebook posts (captions; no TikTok subtitles) |
+| Key | `FIRECRAWL_API_KEY` | `FIRECRAWL_API_KEY` |
 | Config | `sites/<id>/ads-intel.json` | `sites/<id>/social-accounts.json` |
 | Writes | `sites/<id>/ads-intel-snapshots/<date>.json` and `latest.json` | `sites/<id>/social-snapshots/<date>.json` and `latest.json` |
 | Suite | `intel:market` and `intel:full` | `intel:market` and `intel:full` |
 
 ## Cost
 
-The only paid part is the Apify actor runs: one per advertiser per platform for ads, one per account for social.
-You pay Apify per run (your plan's compute and per-result fees; check the actor's page). Responses are cached for
+Firecrawl credits: 5 per advertiser for Meta ads and 10 for Google ads (5 plus 5 for the ad text), and 1 per page of
+posts per social account. The command prints the total before it runs. Responses are cached for
 seven days in `data/intel-cache.db`, so a re-run is free; `--force` bypasses the cache and spends again.
 `--dry-run` prints what would run and calls nothing, with or without a key.
 
@@ -24,7 +25,8 @@ rules; more accounts add cost faster than they add signal.
 
 ## Config
 
-`sites/example-site/ads-intel.json` lists advertisers. `metaSearch` and `googleSearch` are the search terms;
+`sites/example-site/ads-intel.json` lists advertisers. Ads are looked up by the advertiser's first entry in `domains`
+(or `facebookUrl` for Meta when there is no domain); `metaSearch` and `googleSearch` are no longer used.
 `domains` and `urlHints` (for example an app-store package id) are how the scraper drops keyword noise, such as a tea
 shop that matches "Cuppa". Set `role: "own"` for your own brand, and `enabled: false` to keep a row without scraping it.
 

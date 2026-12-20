@@ -19,6 +19,12 @@ export function npmRun(script: string, args: string[] = []): number {
   return r.status ?? 1;
 }
 
+/** Run a TypeScript/ESM file with tsx, without the npm script's wrapper. Returns the exit code. */
+export function tsxRun(file: string, args: string[] = []): number {
+  const r = spawnSync(process.execPath, ['--import', 'tsx', resolve(ROOT, file), ...args], { stdio: 'inherit', cwd: ROOT });
+  return r.status ?? 1;
+}
+
 export function which(bin: string): string | null {
   const r = spawnSync('which', [bin], { encoding: 'utf8' });
   return r.status === 0 ? r.stdout.trim() : null;

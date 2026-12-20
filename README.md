@@ -50,45 +50,53 @@ See [what the output looks like](docs/examples/).
 
 ## Quick start
 
-You need Node 22 and, for the setup step, [Claude Code](https://claude.com/claude-code) or [Codex](https://github.com/openai/codex).
+Open [Claude Code](https://claude.com/claude-code), [Codex](https://github.com/openai/codex) or any coding agent and paste:
 
-```bash
-git clone https://github.com/ayyzad/aeo-seo-toolkit.git
-cd aeo-seo-toolkit
-npm install
-cp .env.example .env      # add the keys you have; none are needed to start, each one switches features on
-npm run setup
+```
+Set up the AEO + SEO toolkit for example.com. Follow https://github.com/ayyzad/aeo-seo-toolkit/blob/main/SETUP.md
 ```
 
-`npm run setup` asks for your brand, domain and a one-line description. Then your coding agent researches
-the site and writes everything the toolkit needs: brand kit, competitors, topic clusters, the ontology
-maps, and 60 to 130 questions your customers would ask an AI assistant. It validates the files and
-(after you confirm the cost) runs the first scan. Try it without keys first: `sites/example-site/` is a
-complete fictional example.
+The agent does the rest: it downloads the toolkit, creates a free database for you, researches your site, and
+writes your question panel, competitors and facts. You do three things: log in to the accounts it links you to
+(Neon for the free database, Anthropic for the reasoning, Firecrawl for the AI answers), paste the two keys into a
+file it opens for you, and confirm how it describes your business. Then it runs the first scan (about 27 Firecrawl
+credits per question, roughly 1,500 for a usual panel, only after you say yes) and shows you the first actions,
+best first.
+
+Prefer the terminal? `git clone`, `npm install`, `npm run setup` does the same with prompts.
+
+**What lives where.** The files you edit (site config, brand kit, question panel, ontology maps, clusters,
+queues) stay in the repo and are committed once, at setup. Everything a run produces (AI answers, Search
+Console pulls, keyword data, the ledger) lives in the database, so the weekly loop commits nothing and runs
+the same from a laptop, a cloud session or a scheduled task. `npm run export -- --site <id> --format md`
+writes it all out to read.
 
 ## The data sources
 
-Add a key and that source starts feeding the ontology. Leave it out and the rest still works.
-`npm run doctor` shows which are connected.
+Firecrawl covers every outside source; Google and the conversion connectors are optional and switch on when
+you add them. `npm run doctor` shows which are connected. Prices are Firecrawl credits, and every paid command
+prints its total in a dry run first.
 
 | | Source | Key | What it adds | Cost |
 |---|---|---|---|---|
 | **Search & site** | Google Search Console | service account ([guide](docs/gsc-setup.md)) | Clicks, impressions, indexation, decay, cannibalization | Free |
 | | Google Analytics 4 | same service account | Engagement, AI referral traffic, conversions | Free |
-| | Keywords and AI Overviews | `DATAFORSEO_*` | Search volume, rival rankings, what Google's AI box says | Paid |
-| | SERP and semantic search | `SERPER_API_KEY`, `EXA_API_KEY` | Search results and claim checks for the article pipeline | Paid |
+| | Keywords, rankings, backlinks | `FIRECRAWL_API_KEY` (DataForSEO tools) | Search volume, difficulty, rival rankings, backlinks | Paid |
+| | Google results and AI Overviews | `FIRECRAWL_API_KEY` (Cloro) | Who ranks, what Google's AI box says and which pages it cites | Paid |
+| | Web search | `FIRECRAWL_API_KEY` | Research and claim checks for the article pipeline | Paid |
 | **AI answers** | Cloro, through Firecrawl's Alexandria library | `FIRECRAWL_API_KEY` (plus optional `PERPLEXITY_API_KEY`) | What ChatGPT, Gemini, Google AI Mode, Copilot, Google AI Overviews and Perplexity actually answer, and who they name, recommend and cite; wrong claims about you | Paid |
 | | Pages the engines cite | `FIRECRAWL_API_KEY` | Reads each cited page (listicle, review, forum thread, rival site) to learn why it was cited and whether you fit | Paid |
-| **Market** | Reddit | `APIFY_TOKEN` | What your market asks and complains about | Paid |
-| | Competitor pages | `FIRECRAWL_API_KEY`, `EXA_API_KEY` | What rivals publish and how they frame it | Paid |
-| | Competitor ads and social | `APIFY_TOKEN` | Which themes rivals pay to push, which angles earn engagement, which are open ([guide](docs/sources/ads-and-social.md)) | Paid |
+| **Market** | Reddit | `FIRECRAWL_API_KEY` (ScrapeCreators) | What your market asks and complains about | Paid |
+| | Competitor pages | `FIRECRAWL_API_KEY` | What rivals publish and how they frame it | Paid |
+| | Competitor ads and social | `FIRECRAWL_API_KEY` (Adyntel, ScrapeCreators) | Which themes rivals pay to push, which angles earn engagement, which are open ([guide](docs/sources/ads-and-social.md)) | Paid |
 | **Yours** | Attribution and paid campaigns | `SINGULAR_API_KEY` | Which channels bring people who convert, and spend against conversions ([guide](docs/sources/conversion-connectors.md)) | Your account |
-| | App Store Connect | `ASC_*` | Store downloads and page views | Your account |
+| | App Store Connect | `ASC_*` | Store downloads and page views (apps only; never required) | Your account |
+| **Local and stores** | Your own pages, map results, shopping results | `FIRECRAWL_API_KEY` for maps and shopping | Name, address and phone everywhere; Product data; where you show in maps and shopping ([business types](docs/business-types.md)) | Free checks, paid results |
 | | Your facts | `sites/<id>/ontology/maps/facts.json` | What is true about you, so wrong claims can be detected | Free |
 
 The answers come from the consumer apps, collected through Firecrawl (5 credits per answer), so one Firecrawl key covers
 all of them except Perplexity, which has its own. Anthropic does the reasoning (setup research, briefs, claim checks, reading
-the answers) and is the one other required key. Firecrawl also reads the cited pages and fetches pages for claim verification.
+the answers). Firecrawl also reads the cited pages and fetches pages for claim verification.
 No Firecrawl? `npm run aeo-monitor` asks OpenAI, Gemini and Claude through their developer APIs instead
 (`OPENAI_API_KEY`, `GOOGLE_CLOUD_API_KEY`, `ANTHROPIC_API_KEY`); those are API answers, not the consumer apps' own. The suite runner labels every step free, paid-API or LLM, and
 `npm run intel-suite -- --suite free --dry-run` shows what would run before anything is spent.
@@ -110,6 +118,11 @@ npm run ledger -- sync-ontology --site my-site   # turn the decisions into track
 npm run ledger -- list --site my-site      # your actions, best first
 npm run ledger -- mark --site my-site --id a-1234 --status done --what "Added the fact box"
 npm run ledger -- check --site my-site     # score the actions that are due for a result check
+npm run ledger -- log --site my-site --tactic fact-box --target https://my-site.com/machines --title "Warranty fact box" --what "Added it"   # record work you did on your own
+npm run local-presence -- --site my-site   # local businesses: name, address and phone on your pages (+ map results)
+npm run store-presence -- --site my-site   # online stores: Product data on product pages (+ shopping results)
+npm run export -- --site my-site --format md     # everything in the database, written out to read
+npm run data -- status --site my-site      # run data in the database vs this checkout
 ```
 
 Everything lives in `package.json` scripts; `npm run doctor` shows which keys are set and what is switched off.

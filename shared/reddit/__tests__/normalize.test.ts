@@ -89,7 +89,7 @@ describe('isRelevantRedditItem', () => {
 
 describe('buildRedditActorInput searchMode', () => {
   it('restricts keyword search to curated subreddits', () => {
-    const input = buildRedditActorInput(
+    const calls = buildRedditActorInput(
       {
         ...config,
         searchMode: 'subreddit-restricted',
@@ -99,20 +99,31 @@ describe('buildRedditActorInput searchMode', () => {
       'searches',
       ['steamwell'],
     );
-    const urls = (input.startUrls as Array<{ url: string }>).map((u) => u.url);
-    expect(urls.length).toBe(2);
-    expect(urls[0]).toContain('reddit.com/r/espresso/search/');
-    expect(urls[0]).toContain('restrict_sr=1');
-    expect(urls[0]).toContain(encodeURIComponent('steamwell'));
+    expect(calls.length).toBe(2);
+    expect(calls[0]).toEqual({
+      provider: 'scrapecreators',
+      capability: 'reddit/search-posts',
+      options: { query: 'subreddit:espresso steamwell', sort: 'relevance', timeframe: 'year' },
+    });
   });
 
-  it('global mode uses searches array', () => {
-    const input = buildRedditActorInput(
+  it('global mode searches posts and comments once per query', () => {
+    const calls = buildRedditActorInput(
       { ...config, searchMode: 'global' },
       'searches',
       ['grindhouse'],
     );
-    expect(input.searches).toEqual(['grindhouse']);
+    expect(calls.map((c) => c.options)).toEqual([
+      { query: 'grindhouse', sort: 'relevance' },
+      { query: 'grindhouse', filter: 'comments', sort: 'relevance' },
+    ]);
+  });
+
+  it('reads one subreddit feed per curated sub', () => {
+    const calls = buildRedditActorInput(config, 'subreddits', ['r/espresso']);
+    expect(calls).toEqual([
+      { provider: 'scrapecreators', capability: 'reddit/subreddit-posts', options: { subreddit: 'espresso', sort: 'hot', trim: true } },
+    ]);
   });
 });
 

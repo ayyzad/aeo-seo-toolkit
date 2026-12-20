@@ -5,7 +5,8 @@ export type RedditSearchMode =
   | 'global';
 
 export interface RedditIntelConfig {
-  actor: string;
+  /** Retired: the Apify actor id. Reddit now goes through Firecrawl (ScrapeCreators); ignored. */
+  actor?: string;
   maxItemsPerSearch: number;
   brandTerms: string[];
   competitorTerms: string[];
@@ -29,6 +30,11 @@ export interface RedditIntelConfig {
    * (avoids N_queries × N_subs explosions). Default 8.
    */
   maxSearchSubs?: number;
+  /**
+   * Comment threads fetched per run (1 Firecrawl credit each): the posts with the most comments
+   * that name the brand or a competitor. Default 5; 0 turns comment collection off.
+   */
+  maxCommentThreads?: number;
 }
 
 export interface RedditItem {
@@ -70,7 +76,8 @@ export interface RedditSnapshot {
   meta: {
     siteId: string;
     generatedAt: string;
-    source: 'apify';
+    /** 'apify' in snapshots written before the move to Firecrawl. */
+    source: 'apify' | 'firecrawl';
     schemaVersion: 1;
     searchesRun: number;
     itemsCollected: number;

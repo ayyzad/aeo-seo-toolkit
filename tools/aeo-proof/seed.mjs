@@ -5,7 +5,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ENGINE, MODELS, arg, askJson, flag } from "./lib.mjs";
+import { ENGINE, MODELS, arg, askJson, flag, readSitemap } from "./lib.mjs";
 import { tagMisconceptions } from "./classify.mjs";
 import { getSite } from "../../shared/sites/registry.ts";
 import { TACTICS, canonBrand, canonPage, canonPrompt, currentTactic, isKnownTactic, kindOf, loadCanonical, matchMisconceptions, normUrl } from "../../ontology/canonical";
@@ -36,7 +36,7 @@ export async function buildSeed(dir, site) {
   }
   // Our own pages (for "do we already have an alternatives page for X?"): the live sitemap.
   const host = `https://${getSite(site).domain}`;
-  const sitemap = host ? [...(await (await fetch(`${host}/sitemap.xml`)).text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => canonPage(C, m[1])) : [];
+  const sitemap = host ? (await readSitemap(`${host}/sitemap.xml`)).map((u) => canonPage(C, u)) : [];
   const byEngine = engines.byEngine ?? {};
   // Older runs' writer output has no tactic: classify it once, within the vocabulary.
   const writerActions = read("actions.json", []);

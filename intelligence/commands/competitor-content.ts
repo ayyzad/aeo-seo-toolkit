@@ -15,7 +15,8 @@
 
 import chalk from 'chalk';
 import { parseArgs } from 'node:util';
-import { isExaConfigured } from '../../shared/lib/exa.js';
+import { exaSearchRequest, isExaConfigured } from '../../shared/lib/exa.js';
+import { firecrawlSearchCredits } from '../../shared/lib/firecrawl-search.js';
 import {
   loadCompetitorContentConfig,
   buildExaQueries,
@@ -44,7 +45,7 @@ const verbose = Boolean(args.verbose);
 const force = Boolean(args.force);
 
 async function main() {
-  console.log(chalk.bold(`\n=== Competitor Content Intel (Exa) — ${siteId} ===\n`));
+  console.log(chalk.bold(`\n=== Competitor Content Intel (Firecrawl search) — ${siteId} ===\n`));
 
   const config = loadCompetitorContentConfig(siteId);
   const queries = buildExaQueries(config).filter((q) =>
@@ -52,7 +53,7 @@ async function main() {
   );
 
   console.log(chalk.cyan('Config'));
-  console.log(chalk.dim(`  Engine: Exa semantic search (+ contents)`));
+  console.log(chalk.dim(`  Engine: Firecrawl web search (+ page contents)`));
   console.log(chalk.dim(`  Competitors: ${config.competitors.map((c) => c.name).join(', ')}`));
   console.log(chalk.dim(`  Queries: ${queries.length} (base + per-brand probes)`));
   console.log(chalk.dim(`  Firecrawl fallback: ${config.firecrawlFallback && !skipFirecrawl ? 'on' : 'off'}`));
@@ -61,16 +62,19 @@ async function main() {
   if (dryRun) {
     for (const q of queries.slice(0, 20)) console.log(chalk.dim(`  · ${q}`));
     if (queries.length > 20) console.log(chalk.dim(`  … +${queries.length - 20} more`));
-    console.log(chalk.dim('\nDry run — no Exa/Firecrawl calls.\n'));
+    // Same passes as scan.ts: open web, plus a domain-restricted pass when competitors list domains.
+    const passes = config.competitors.some((c) => c.domains?.length) ? 2 : 1;
+    const perSearch = firecrawlSearchCredits(exaSearchRequest('', { numResults: config.maxResultsPerQuery }).limit);
+    console.log(chalk.dim(`\nDry run — no Firecrawl calls. A run would cost up to ~${queries.length * passes * perSearch} Firecrawl credits (${queries.length * passes} searches; cached ones are free).\n`));
     return;
   }
 
   if (!isExaConfigured()) {
-    console.error(chalk.red('EXA_API_KEY not set in .env\n'));
+    console.error(chalk.red('FIRECRAWL_API_KEY not set in .env (npm run doctor)\n'));
     process.exit(1);
   }
 
-  console.log(chalk.cyan('Discovering content via Exa…\n'));
+  console.log(chalk.cyan('Discovering content via Firecrawl search…\n'));
   const snapshot = await scanCompetitorContent({
     siteId,
     skipFirecrawl,

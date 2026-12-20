@@ -7,9 +7,10 @@
 //   node decisions/ledger/ledger.mjs import  --site example-site     # experiments + optimization logs
 //   node decisions/ledger/ledger.mjs list    --site example-site [--status open|done|…] [--due] [--execution code] [--priority urgent-important]
 //   node decisions/ledger/ledger.mjs mark    --site example-site --id a-1234 --status done --what "Rewrote the FAQ warranty line" [--date 2026-12-08]
+//   node decisions/ledger/ledger.mjs log     --site example-site --tactic list-row-pitch --target <list url> --title "Pitch X" --status sent --what "Emailed …" [--why "…"] [--date 2026-12-09]   # work we did by hand (source: manual)
 //   node decisions/ledger/ledger.mjs check   --site example-site --run <aeo-proof analysis dir>   # score due AEO checks
-//   node decisions/ledger/ledger.mjs learn   --site example-site     # learnings.json + learnings.md
-//   node decisions/ledger/ledger.mjs sync-ontology --site example-site [--dry-run]   # the ontology's decisions → suggestions
+//   node decisions/ledger/ledger.mjs learn   --site example-site     # tactic track record (database) + learnings.md (local copy)
+//   node decisions/ledger/ledger.mjs sync-ontology --site example-site [--run <aeo-proof analysis dir>] [--dry-run]   # the ontology's decisions → suggestions (--run rebuilds them from that run first)
 //   node decisions/ledger/ledger.mjs tag     --site example-site [--dry-run]         # accuracy actions → their misconception
 //   node decisions/ledger/ledger.mjs migrate --site example-site [--dry-run]         # relabel, re-key, merge duplicates
 //   node decisions/ledger/ledger.mjs validate --site example-site
@@ -17,18 +18,25 @@
 //   node decisions/ledger/ledger.mjs prioritize --site example-site [--all] [--dry-run] [--variant v2-rules]   # urgent/important quadrant on open actions (agent; priority.mjs)
 //   node decisions/ledger/priority-eval.mjs --site example-site [--variants v0-baseline,v2-rules] [--runs 2]  # score prompt variants against priority-eval.json
 //   node decisions/ledger/ledger.mjs set --site example-site --id a-1234 [--execution code] [--priority urgent-important] [--note "…"]
+//   node decisions/ledger/ledger.mjs history --site example-site --id a-1234      # every change to one action: when, who, which fields
+//   node decisions/ledger/ledger.mjs export  --site example-site [--out <file>]  # the whole ledger as JSON (the old actions.json shape)
+//   node decisions/ledger/ledger.mjs db-init                                       # apply schema.sql (idempotent)
+//   node decisions/ledger/ledger.mjs db-import --site example-site                # one time: actions.json + learnings.json → an empty database
 //   (keyword fit for the keyword-gap rule: npx tsx decisions/ledger/keywords.mjs --site example-site)
 //
 // The same work = the same subject (a page, a rival, an intent group, a misconception: see
 // canonical.subjectOf) with the same tactic; each tactic belongs to one kind.
 //
-// Files (per site, in sites/<site>/): actions.json (the ledger), learnings.json, learnings.md.
+// Storage: Postgres on Neon (store.mjs, schema.sql; DATABASE_URL in .env or the environment, or --env <file>).
+// The ledger and the tactic track record are rows, not files in the repo, so recording work needs no
+// commit. Every change is logged with its before and after (`history`). sites/<site>/learnings.md is a
+// local, git-ignored copy; events.json is a hand-edited input and stays in git.
 // Status flow: suggested → in_progress → sent (outreach) → done (shipped) → verified (the change is
 // live / the list now names us) → outcome on each check: worked | no_effect | worse | inconclusive.
 // Side exits: dismissed (we chose not to), superseded (the evidence went away).
 
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getSite } from "../../shared/sites/registry";
 import { ENGINE, MODELS, arg, askJson, flag, pool, scrapeMarkdown } from "../../tools/aeo-proof/lib.mjs";
@@ -36,9 +44,12 @@ import { TACTICS, canonPage, canonPrompt, currentTactic, isPageSubject, keywordD
 import { loadOntologyMaps } from "../../ontology/maps";
 import { planSync } from "./plan.mjs";
 import { pitchBlocker, replyBlocker } from "../rules/aeo";
+import { buildIntelligence } from "../../ontology/build";
+import { DRIVER_LABEL } from "../../ontology/types";
 import { tagMisconceptions } from "../../tools/aeo-proof/classify.mjs";
 import { EXECUTIONS, applyExecution } from "./execution.mjs";
 import { DEFAULT_VARIANT, PRIORITIES, VARIANTS, judge } from "./priority.mjs";
+import * as store from "./store.mjs";
 
 // ---- Vocabulary ---------------------------------------------------------------------------
 // Tactics are the unit of learning: "did a direct-answer opener work on our own pages?" They are
@@ -54,7 +65,6 @@ const CLOSED = ["dismissed", "superseded"];
 
 const site = arg("site");
 const siteDir = join(ENGINE, "sites", site ?? "");
-const ledgerFile = join(siteDir, "actions.json");
 // The site's own URL and the pattern that says a page names us, from its config.
 const siteCfg = site ? getSite(site) : null;
 const siteUrl = siteCfg ? `https://${siteCfg.domain}` : "";
@@ -81,13 +91,13 @@ const execHosts = () => {
   return { siteHosts, contentHosts: [siteCfg.domain.replace(/^www\./, "")] };
 };
 const execOpts = () => ({ watchRefs: watchRefsFor(), hosts: execHosts() });
-export function loadLedger(dir = siteDir) {
-  const f = join(dir, "actions.json");
-  return existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : { version: 1, site, actions: [] };
-}
-export function saveLedger(ledger, dir = siteDir) {
-  ledger.actions.sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
-  writeFileSync(join(dir, "actions.json"), JSON.stringify(ledger, null, 2) + "\n");
+
+// The ledger lives in Postgres (store.mjs), not in the repo: { version, site, actions } as before.
+export const loadLedger = (ledgerSite = site) => store.loadLedger(ledgerSite);
+export async function saveLedger(ledger) {
+  const r = await store.saveLedger(ledger);
+  console.error(`ledger ${ledger.site}: ${r.inserted} added, ${r.updated} changed, ${r.deleted} removed`);
+  return r;
 }
 const slug = (s) => String(s ?? "").toLowerCase().replace(/https?:\/\//, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
 /**
@@ -157,6 +167,27 @@ export function findSame(ledger, input) {
   return all.find((x) => !CLOSED.includes(x.status)) ?? all[0] ?? null;
 }
 
+/** The seed each ontology decision type comes from: a type is only judged when its seed was loaded for the run. */
+const SEED_OF = { "aeo-gap": "aeo", "product-gap": "store", "local-gap": "local" };
+
+/**
+ * Untouched suggestions the latest decisions no longer back: the analysis stopped finding the problem (a fact
+ * corrected, a page fixed, a check that was wrong). Held-back decisions still back their action. Only
+ * `suggested` actions from a decision type whose seed this report loaded; anything someone acted on stays.
+ */
+export function staleSuggestions(ledger, report, inputOf) {
+  const loaded = new Set(report.seedsLoaded ?? []);
+  const backed = new Set();
+  for (const d of [...(report.decisions ?? []), ...(report.suppressed ?? []).map((x) => x.decision)]) {
+    const a = findSame(ledger, inputOf(d));
+    if (a) backed.add(a.id);
+  }
+  return ledger.actions.filter((a) => {
+    const type = a.source?.startsWith("ontology:") ? a.source.slice("ontology:".length) : null;
+    return a.status === "suggested" && type && loaded.has(SEED_OF[type]) && !backed.has(a.id);
+  });
+}
+
 export function upsert(ledger, input, { source = "aeo", runRef } = {}) {
   const a = canonicalize(ledger.site, { ...input });
   a.key = actionKey(a);
@@ -167,6 +198,8 @@ export function upsert(ledger, input, { source = "aeo", runRef } = {}) {
     existing.evidence = a.evidence ?? existing.evidence;
     existing.why = a.why ?? existing.why;
     existing.impact = a.impact ?? existing.impact;
+    existing.score = a.score ?? existing.score;
+    existing.driver = a.driver ?? existing.driver;
     existing.promptIds = [...new Set([...(existing.promptIds ?? []), ...(a.promptIds ?? [])])];
     // Same work on another page (a fact stated on several pages): one action, every page listed.
     if (a.target && existing.target && a.target !== existing.target) existing.alsoOn = [...new Set([...(existing.alsoOn ?? []), a.target])];
@@ -193,6 +226,7 @@ export function upsert(ledger, input, { source = "aeo", runRef } = {}) {
     ...(a.subjectId && !/^(url|proposal|page|opp):/.test(a.subjectId) ? { subjectId: a.subjectId } : {}),
     ...(a.intent ? { intent: a.intent } : {}),
     ...(a.attemptOf ? { attemptOf: a.attemptOf } : {}),
+    ...(a.driver ? { driver: a.driver } : {}),
     title: a.title,
     target: a.target ?? null,
     prompts: a.prompts ?? [],
@@ -242,7 +276,7 @@ async function inferTactics(items) {
 }
 
 async function importAll() {
-  const ledger = loadLedger();
+  const ledger = await loadLedger();
   const counts = {};
   const add = (input, opts) => {
     const r = upsert(ledger, input, opts);
@@ -312,13 +346,13 @@ async function importAll() {
       );
     }
   }
-  saveLedger(ledger);
+  await saveLedger(ledger);
   console.log(JSON.stringify({ site, actions: ledger.actions.length, counts }, null, 2));
 }
 
 // ---- Check: score due AEO checks against a newer analysis run ---------------------------------
 async function check() {
-  const ledger = loadLedger();
+  const ledger = await loadLedger();
   const runDir = arg("run");
   const reads = runDir && existsSync(join(runDir, "answers-read.json")) ? JSON.parse(readFileSync(join(runDir, "answers-read.json"), "utf8")) : null;
   const claims = runDir && existsSync(join(runDir, "claims.json")) ? JSON.parse(readFileSync(join(runDir, "claims.json"), "utf8")) : [];
@@ -354,7 +388,7 @@ async function check() {
     if (c.verdict !== "inconclusive" && c === a.checks.findLast((x) => x.verdict !== "pending")) a.outcome = c.verdict;
     event(a, "checked", `${c.window}: ${c.verdict}`);
   });
-  saveLedger(ledger);
+  await saveLedger(ledger);
   console.log(JSON.stringify({ site, run: runDir, due: due.length, scored }, null, 2));
 }
 
@@ -383,7 +417,7 @@ async function checkSeo() {
   const { execFileSync } = await import("node:child_process");
   const cwd = arg("engine-dir", ENGINE);
   const txt = execFileSync("npx", ["tsx", "intelligence/commands/check-meta.ts", "--site", site, "--min-days", "14"], { cwd, encoding: "utf8", maxBuffer: 20e6 }).replace(/\x1b\[[0-9;]*m/g, "");
-  const ledger = loadLedger();
+  const ledger = await loadLedger();
   const vmap = { IMPROVED: "worked", DECLINED: "worse", FLAT: "no_effect" };
   let updated = 0;
   for (const b of txt.split(/\n(?=\S[^\n]*\n  Slug: )/)) {
@@ -401,7 +435,7 @@ async function checkSeo() {
     event(a, "checked", `check-meta: ${v[1]} (net CTR effect ${net} pp)`);
     updated++;
   }
-  saveLedger(ledger);
+  await saveLedger(ledger);
   console.log(JSON.stringify({ site, updated }, null, 2));
 }
 
@@ -409,12 +443,24 @@ async function checkSeo() {
 // `npm run intelligence` builds sites/<site>/ontology/derived/decisions.json from every source (SEO,
 // social, Reddit, competitors, ads, attribution, AEO) and has already held back anything the
 // ledger tracks, waits on, or saw fail. This adds what is left as suggestions, so one list holds it all.
-function syncOntology() {
+// With --run <analysis dir> it first makes that run's seed the latest and rebuilds decisions.json, so
+// one command takes a fresh AEO run all the way into the ledger (the weekly run calls it this way).
+async function syncOntology() {
   const f = join(siteDir, "ontology", "derived", "decisions.json");
-  if (!existsSync(f)) throw new Error("no decisions.json: run `npm run intelligence -- --site " + site + "` first");
+  const runDir = arg("run", "");
+  if (runDir) {
+    const runSeed = join(runDir, "ontology-seed.json");
+    if (!existsSync(runSeed)) throw new Error(`no ontology-seed.json in ${runDir}: run analyze.mjs on it first`);
+    mkdirSync(join(siteDir, "aeo-runs"), { recursive: true });
+    writeFileSync(join(siteDir, "aeo-runs", "latest.json"), readFileSync(runSeed, "utf8"));
+    const [{ actions }, learned] = await Promise.all([loadLedger(), store.loadLearnings(site)]);
+    const { report: built } = buildIntelligence({ siteId: site, ledger: { actions, learned } });
+    console.error(`rebuilt decisions from ${runDir}: ${built.decisions.length} decisions, seeds: ${built.seedsLoaded.join(", ")}`);
+  }
+  if (!existsSync(f)) throw new Error("no decisions.json: run `npm run intelligence -- --site " + site + "` first, or pass --run <analysis dir>");
   const report = JSON.parse(readFileSync(f, "utf8"));
   const minScore = Number(arg("min-score", "0.45"));
-  const ledger = loadLedger();
+  const ledger = await loadLedger();
   const res = { added: [], updated: 0, skipped: 0, refused: 0, drafted: 0 };
   // The AEO analysis writer's drafts (copy, pitch text) for the run the decisions came from,
   // attached to the decision on the same page and kind. Drafts never create actions.
@@ -441,6 +487,8 @@ function syncOntology() {
     why: d.reasons?.[0] ?? null,
     evidence: [...(d.reasons ?? []), ...(d.evidence ?? []).map((e) => `(${e.source}) ${e.summary}`)],
     impact: d.score >= 0.7 ? "high" : d.score >= 0.45 ? "medium" : "low",
+    score: d.score,
+    driver: d.driver,
   });
   res.folded = 0;
   res.capped = 0;
@@ -487,7 +535,12 @@ function syncOntology() {
     const draft = draftFor(d.kind, r.action.target);
     if (draft && ["added", "updated"].includes(r.result)) (r.action.draft = { title: draft.title, why: draft.why, details: draft.details, from: seedSource }), res.drafted++;
   }
-  if (!dry) saveLedger(ledger);
+  for (const a of staleSuggestions(ledger, report, inputOf)) {
+    const why = "the latest decisions no longer back it";
+    res.retired.push(`${a.id} ${a.tactic} ${(a.target ?? "").slice(8, 70)}: ${why}`);
+    if (!dry) (a.status = "superseded"), event(a, "superseded", `retired: ${why}`);
+  }
+  if (!dry) await saveLedger(ledger);
   console.log(JSON.stringify({ site, dryRun: dry, decisions: report.decisions.length, heldBackByLedger: report.suppressed?.length ?? 0, added: res.added.length, updated: res.updated, foldedAsEvidence: res.folded, overTheCapThisRun: res.capped, retired: res.retired, withDraftCopy: res.drafted, skippedBelowScoreOrInformational: res.skipped, refused: res.refused }, null, 2));
   for (const x of res.added) console.log("  + " + x);
   const unprioritized = ledger.actions.filter((a) => OPEN.includes(a.status) && !a.priority).length;
@@ -495,8 +548,8 @@ function syncOntology() {
 }
 
 // ---- Migrate and validate: everything on canonical ids --------------------------------------------
-function migrate() {
-  const ledger = loadLedger();
+async function migrate() {
+  const ledger = await loadLedger();
   const c = canonFor(ledger.site ?? site);
   const dry = flag("dry-run");
   const report = { moved: 0, rehomed: [], merged: [], offTopic: [], folded: [], attempts: 0 };
@@ -577,7 +630,7 @@ function migrate() {
   }
   // After the merges: a kept action may now span more pages.
   for (const a of ledger.actions) applyExecution(a, execOpts());
-  if (!dry) saveLedger(ledger);
+  if (!dry) await saveLedger(ledger);
   console.log(
     JSON.stringify(
       {
@@ -601,7 +654,7 @@ function migrate() {
 // The phrase matcher looks for the wrong claim ("descale every week"); an action that states the truth ("descale
 // monthly") never matches it. The classifier reads title and why and answers when it is sure. Run migrate after.
 async function tag() {
-  const ledger = loadLedger();
+  const ledger = await loadLedger();
   const c = canonFor(ledger.site ?? site);
   const todo = ledger.actions.filter((a) => a.kind === "accuracy" && !a.misconceptions?.length);
   const tags = await tagMisconceptions(todo.map((a) => ({ title: a.title, why: a.why })), c, ledger.site ?? site);
@@ -612,14 +665,14 @@ async function tag() {
     event(a, "tagged", `misconception ${tags[i].join(", ")}`);
     tagged.push(`${a.id} → ${tags[i].join(", ")}  ${a.title.slice(0, 70)}`);
   });
-  if (!flag("dry-run")) saveLedger(ledger);
+  if (!flag("dry-run")) await saveLedger(ledger);
   console.log(JSON.stringify({ site, accuracyWithoutMisconception: todo.length, tagged }, null, 2));
 }
 
 const STATUSES = ["suggested", "in_progress", "sent", "done", "verified", "dismissed", "superseded"];
 const OUTCOMES = [null, "worked", "no_effect", "worse", "inconclusive"];
-function validate() {
-  const ledger = loadLedger();
+async function validate() {
+  const ledger = await loadLedger();
   const c = canonFor(ledger.site ?? site);
   const problems = [];
   for (const a of ledger.actions) {
@@ -645,14 +698,14 @@ function validate() {
 }
 
 // ---- Classify: who or what carries each action out (fixed rule, execution.mjs) ----------------------
-function classify() {
-  const ledger = loadLedger();
+async function classify() {
+  const ledger = await loadLedger();
   const changed = [];
   for (const a of ledger.actions) {
     const was = a.execution;
     if (applyExecution(a, execOpts())) changed.push(`${a.id} ${was ?? "(none)"} → ${a.execution}${a.executionParts ? ` [${a.executionParts.join(", ") || "pages not named"}]` : ""}  ${a.title.slice(0, 70)}`);
   }
-  if (!flag("dry-run")) saveLedger(ledger);
+  if (!flag("dry-run")) await saveLedger(ledger);
   const count = (xs) => Object.fromEntries(Object.entries(Object.groupBy(xs, (a) => a.execution)).map(([k, v]) => [k, v.length]).sort((x, y) => y[1] - x[1]));
   console.log(JSON.stringify({ site, dryRun: flag("dry-run"), changed: changed.length, all: count(ledger.actions), open: count(ledger.actions.filter((a) => OPEN.includes(a.status))) }, null, 2));
   for (const x of changed) console.log("  " + x);
@@ -663,14 +716,14 @@ function classify() {
 // waits. By default only open actions without a quadrant are judged (the rest are shown as context so
 // the scale stays the same); --all re-judges every open one. A quadrant a person set is never changed.
 async function prioritize() {
-  const ledger = loadLedger();
+  const ledger = await loadLedger();
   const dry = flag("dry-run");
   const open = ledger.actions.filter((a) => OPEN.includes(a.status));
   const todo = open.filter((a) => a.priorityBy !== "person" && (flag("all") || !a.priority));
   if (!todo.length) return console.log(JSON.stringify({ site, judged: 0, note: "every open action has a quadrant (pass --all to re-judge)" }, null, 2));
   const variant = arg("variant", DEFAULT_VARIANT);
   if (!VARIANTS.includes(variant)) throw new Error(`--variant must be one of: ${VARIANTS.join(", ")}`);
-  const results = await judge({ askJson, model: MODELS.judge, site, siteDir, today: today(), todo, open, variant });
+  const results = await judge({ askJson, model: MODELS.judge, site, siteDir, learnings: await store.loadLearnings(site), today: today(), todo, open, variant });
   const set = [], missing = [];
   for (const a of todo) {
     const r = results.find((x) => x.id === a.id);
@@ -690,7 +743,7 @@ async function prioritize() {
     }
     set.push({ id: a.id, priority: r.priority, rank: r.rank, was, reason: r.reason, title: a.title });
   }
-  if (!dry) saveLedger(ledger);
+  if (!dry) await saveLedger(ledger);
   const counts = Object.fromEntries(Object.keys(PRIORITIES).map((k) => [k, set.filter((x) => x.priority === k).length]));
   console.log(JSON.stringify({ site, dryRun: dry, judged: set.length, notReturned: missing, counts }, null, 2));
   for (const k of Object.keys(PRIORITIES)) {
@@ -702,8 +755,8 @@ async function prioritize() {
 }
 
 /** A person's call on an action's execution category or quadrant; the rule and the agent leave it alone. */
-function setFields() {
-  const ledger = loadLedger();
+async function setFields() {
+  const ledger = await loadLedger();
   const a = ledger.actions.find((x) => x.id === arg("id"));
   if (!a) throw new Error(`no action ${arg("id")}`);
   const ex = arg("execution"), pr = arg("priority");
@@ -726,7 +779,7 @@ function setFields() {
     event(a, "prioritized", `${pr}${arg("note") ? `: ${arg("note")}` : ""}`, undefined, by);
   }
   a.updatedAt = today();
-  saveLedger(ledger);
+  await saveLedger(ledger);
   console.log(`${a.id} → ${[ex && `execution ${ex}`, pr && `priority ${pr}`].filter(Boolean).join(", ")} (set by a person; the rule and the agent will not change it)`);
 }
 
@@ -741,7 +794,7 @@ function confounds(a) {
 }
 
 async function learn() {
-  const ledger = loadLedger();
+  const ledger = await loadLedger();
   for (const a of ledger.actions) a.confoundedBy = confounds(a);
   const by = {};
   for (const a of ledger.actions) {
@@ -769,7 +822,6 @@ async function learn() {
       }).catch(() => ({ learnings: [] }))
     : { learnings: [] };
   const out = { site, at: today(), totals: { actions: ledger.actions.length, open: ledger.actions.filter((a) => OPEN.includes(a.status)).length, shipped: ledger.actions.filter((a) => a.doneAt || a.status === "verified").length, judged: judged.length }, tactics, doNotRepeat, upcoming, learnings: notes.learnings ?? [] };
-  writeFileSync(join(siteDir, "learnings.json"), JSON.stringify(out, null, 2) + "\n");
   const md = [
     `# ${site}: what we have learned (${out.at})`,
     ``,
@@ -793,24 +845,38 @@ async function learn() {
     ``,
     ...upcoming.slice(0, 25).map((u) => `- ${u.due} (${u.window}): ${u.title}`),
   ];
+  await store.saveLearnings(site, out, md.join("\n") + "\n");
+  // A readable copy for this machine (git-ignored); the database row is what the ontology and prioritize read.
   writeFileSync(join(siteDir, "learnings.md"), md.join("\n") + "\n");
   console.log(JSON.stringify(out.totals, null, 2));
 }
 
 // ---- List and mark ---------------------------------------------------------------------------------
-function list() {
-  const ledger = loadLedger();
+/** Best first: the person's priority when `prioritize` set one, then the decision's impact and score, then the oldest. */
+export function byRank(x, y) {
+  const order = Object.keys(PRIORITIES);
+  const p = (a) => (a.priority && order.includes(a.priority) ? order.indexOf(a.priority) : order.length);
+  const i = (a) => ({ high: 0, medium: 1, low: 2 })[a.impact] ?? 3;
+  return p(x) - p(y) || i(x) - i(y) || (y.score ?? 0) - (x.score ?? 0) || String(x.createdAt ?? "").localeCompare(String(y.createdAt ?? ""));
+}
+/** What drove an action: AEO, SEO or AEO + SEO; manual for work logged by hand; - before the first sync that recorded it. */
+export function driverLabel(a) {
+  return DRIVER_LABEL[a.driver] ?? (a.source === "manual" ? "manual" : "-");
+}
+async function list() {
+  const ledger = await loadLedger();
   const s = arg("status");
   const rows = ledger.actions
     .filter((a) => !s || (s === "open" ? OPEN.includes(a.status) : a.status === s))
     .filter((a) => !flag("due") || (a.checks ?? []).some((c) => c.verdict === "pending" && c.due <= today()))
     .filter((a) => !arg("execution") || a.execution === arg("execution"))
-    .filter((a) => !arg("priority") || a.priority === arg("priority"));
-  for (const a of rows) console.log(`${a.id}  ${a.status.padEnd(11)} ${(a.priority ?? "-").padEnd(24)} ${(a.execution ?? "-").padEnd(25)} ${a.kind}/${a.tactic ?? "?"}  ${a.title.slice(0, 90)}`);
+    .filter((a) => !arg("priority") || a.priority === arg("priority"))
+    .sort(byRank);
+  for (const a of rows) console.log(`${a.id}  ${a.status.padEnd(11)} ${(a.priority ?? a.impact ?? "-").padEnd(24)} ${driverLabel(a).padEnd(10)} ${(a.execution ?? "-").padEnd(25)} ${a.kind}/${a.tactic ?? "?"}  ${a.title.slice(0, 90)}`);
   console.log(`${rows.length} of ${ledger.actions.length}`);
 }
-function mark() {
-  const ledger = loadLedger();
+async function mark() {
+  const ledger = await loadLedger();
   const a = ledger.actions.find((x) => x.id === arg("id"));
   if (!a) throw new Error(`no action ${arg("id")}`);
   const status = arg("status");
@@ -821,26 +887,120 @@ function mark() {
   if (status === "done" && !a.doneAt) (a.doneAt = date), schedule(a);
   if (status === "sent" && !a.checks.length) a.checks = CHECK_DAYS.outreach.map((d) => ({ window: `+${d}d`, due: addDays(date, d), verdict: "pending" }));
   event(a, status, arg("what") ?? arg("note"), new Date().toISOString(), arg("by", "owner"));
-  saveLedger(ledger);
+  await saveLedger(ledger);
   console.log(`${a.id} → ${status}${a.checks?.length ? `; checks due ${a.checks.map((c) => c.due).join(", ")}` : ""}`);
+}
+/**
+ * How a hand-logged entry meets the work already in the ledger (it changes `input` in place):
+ * - The same work already shipped: this is a new attempt with its own checks and result, so it
+ *   gets `attemptOf` and a new action. Merging it would overwrite the shipped action's why,
+ *   evidence and change, and score the new edit on the old one's check dates.
+ * - The same work still open: the log records doing it. The open action keeps its why and
+ *   evidence; the caller appends the new why.
+ */
+export function prepareManual(ledger, input, date) {
+  const same = findSame(ledger, input);
+  if (!same || CLOSED.includes(same.status)) return { merging: false };
+  if (same.doneAt) {
+    input.attemptOf = date;
+    return { merging: false };
+  }
+  delete input.why;
+  delete input.evidence;
+  return { merging: true };
+}
+
+/**
+ * Work we started ourselves, outside any analysis (a pitch, a fix someone spotted). It goes in the
+ * same ledger with the same tactic vocabulary, so the same checks run and `learn` counts it. If the
+ * analysis later proposes the same work, upsert finds this action by key instead of adding another.
+ */
+async function logManual() {
+  const ledger = await loadLedger();
+  const tactic = arg("tactic");
+  const kind = kindOf(tactic);
+  if (!kind) throw new Error(`--tactic must be one of: ${ALL_TACTICS.join(", ")}`);
+  if (!arg("title")) throw new Error("--title is required");
+  const status = arg("status", "done");
+  if (!STATUSES.includes(status)) throw new Error(`--status must be one of: ${STATUSES.join(", ")}`);
+  const date = arg("date", today());
+  const input = { kind, tactic, title: arg("title"), target: arg("target") ?? null, why: arg("why") ?? null, evidence: arg("why") ? [arg("why")] : [], createdAt: date };
+  const { merging } = prepareManual(ledger, input, date);
+  const r = upsert(ledger, input, { source: "manual" });
+  const a = r.action;
+  if (!["added", "updated"].includes(r.result)) throw new Error(`${a.id}: ${r.result}`);
+  if (merging && arg("why")) a.evidence = [...(a.evidence ?? []), arg("why")];
+  if (r.result === "added") a.history = [];
+  a.status = status;
+  if (arg("what")) a.change = { ...(a.change ?? {}), what: arg("what"), at: date };
+  if (["done", "verified"].includes(status) && !a.doneAt) (a.doneAt = date), schedule(a);
+  if (status === "sent" && !a.checks.length) a.checks = CHECK_DAYS.outreach.map((d) => ({ window: `+${d}d`, due: addDays(date, d), verdict: "pending" }));
+  event(a, r.result === "added" ? `logged-${status}` : status, arg("what") ?? "logged by hand", new Date().toISOString(), arg("by", "owner"));
+  await saveLedger(ledger);
+  console.log(`${a.id} ${r.result} (${kind}/${tactic}) → ${status}${a.checks?.length ? `; checks due ${a.checks.map((c) => c.due).join(", ")}` : ""}`);
+}
+
+// ---- The database: schema, the one-time import from the old files, export, history --------------------
+async function dbInit() {
+  console.log(`schema applied (${await store.initSchema()} statements)`);
+}
+// One time per site: copy sites/<site>/actions.json and learnings.json (the last versions in git) into an
+// empty database, then read every action back and compare.
+async function dbImport() {
+  const file = join(siteDir, "actions.json");
+  if (!existsSync(file)) throw new Error(`${file} not found (restore it from git: git show <commit>:sites/${site}/actions.json)`);
+  const ledger = await loadLedger();
+  if (ledger.actions.length) throw new Error(`${site} already has ${ledger.actions.length} actions in the database; db-import only fills an empty one`);
+  const fromFile = JSON.parse(readFileSync(file, "utf8")).actions;
+  ledger.actions = fromFile;
+  await store.saveLedger(ledger, { by: arg("by", "import"), command: "db-import" });
+  const back = await loadLedger();
+  const byId = new Map(back.actions.map((a) => [a.id, a]));
+  const differ = fromFile.filter((a) => store.stable(a) !== store.stable(byId.get(a.id)));
+  const lf = join(siteDir, "learnings.json");
+  if (existsSync(lf)) await store.saveLearnings(site, JSON.parse(readFileSync(lf, "utf8")), existsSync(join(siteDir, "learnings.md")) ? readFileSync(join(siteDir, "learnings.md"), "utf8") : null);
+  console.log(JSON.stringify({ site, inFile: fromFile.length, inDatabase: back.actions.length, differ: differ.map((a) => a.id), learnings: existsSync(lf) }, null, 2));
+  if (differ.length || back.actions.length !== fromFile.length) throw new Error("the database copy does not match the file");
+}
+// The whole ledger as the old actions.json shape, for reading or a backup: --out <file> (default stdout).
+async function exportLedger() {
+  const ledger = await loadLedger();
+  const text = JSON.stringify({ version: ledger.version, site, exportedAt: new Date().toISOString(), actions: ledger.actions }, null, 2) + "\n";
+  if (arg("out")) writeFileSync(arg("out"), text), console.error(`${ledger.actions.length} actions → ${arg("out")}`);
+  else process.stdout.write(text);
+}
+// What changed on one action, when and by whom (what `git log -p actions.json` used to show).
+async function history() {
+  if (!arg("id")) throw new Error("--id is required");
+  const rows = await store.actionHistory(site, arg("id"));
+  if (!rows.length) return console.log(`no recorded changes for ${arg("id")}`);
+  for (const r of rows) {
+    const keys = r.op === "update" ? [...new Set([...Object.keys(r.before ?? {}), ...Object.keys(r.after ?? {})])].filter((k) => store.stable(r.before?.[k]) !== store.stable(r.after?.[k])) : [];
+    console.log(`${new Date(r.at).toISOString().slice(0, 16).replace("T", " ")}  ${r.op.padEnd(6)} ${String(r.by ?? "?").padEnd(12)} ${String(r.command ?? "").padEnd(14)} ${keys.length ? keys.join(", ") : (r.after ?? r.before)?.title ?? ""}`);
+  }
 }
 
 if (process.argv[1]?.endsWith("ledger.mjs")) {
   const cmd = process.argv[2];
-  if (!site) throw new Error("--site is required");
+  if (!site && cmd !== "db-init") throw new Error("--site is required");
   if (cmd === "import") await importAll();
   else if (cmd === "check") await check();
   else if (cmd === "check-seo") await checkSeo();
-  else if (cmd === "migrate") migrate();
+  else if (cmd === "migrate") await migrate();
   else if (cmd === "tag") await tag();
-  else if (cmd === "sync-ontology") syncOntology();
-  else if (cmd === "validate") validate();
+  else if (cmd === "sync-ontology") await syncOntology();
+  else if (cmd === "validate") await validate();
   else if (cmd === "learn") await learn();
-  else if (cmd === "list") list();
-  else if (cmd === "mark") mark();
-  else if (cmd === "classify") classify();
+  else if (cmd === "list") await list();
+  else if (cmd === "mark") await mark();
+  else if (cmd === "log") await logManual();
+  else if (cmd === "classify") await classify();
   else if (cmd === "prioritize") await prioritize();
-  else if (cmd === "set") setFields();
-  else throw new Error("commands: import | list | mark | set | check | check-seo | learn | tag | migrate | validate | sync-ontology | classify | prioritize");
+  else if (cmd === "set") await setFields();
+  else if (cmd === "db-init") await dbInit();
+  else if (cmd === "db-import") await dbImport();
+  else if (cmd === "export") await exportLedger();
+  else if (cmd === "history") await history();
+  else throw new Error("commands: import | list | mark | log | set | check | check-seo | learn | tag | migrate | validate | sync-ontology | classify | prioritize | history | export | db-init | db-import");
 }
 export { ALL_TACTICS };

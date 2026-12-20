@@ -30,7 +30,6 @@ import {
   getRankedKeywords,
   isDataForSeoConfigured,
   parseResearchTarget,
-  probeDataForSeo,
   type ResearchScope,
 } from '../../shared/lib/dataforseo.js';
 import { filterCategoryKeywords, categoryRegexForLabs, loadKeywordFilter } from '../../shared/keyword-intel/filter.js';
@@ -53,7 +52,7 @@ const { values: args } = parseArgs({
     /** Raw Labs pull size before filter (default 150) */
     'raw-limit': { type: 'string', default: '300' },
     /** Stop pulling new domains once fresh (non-cached) spend passes this many USD. */
-    'max-cost': { type: 'string', default: '2' },
+    'max-cost': { type: 'string', default: '300' },
     'competitors-of': { type: 'string' },
     force: { type: 'boolean', default: false },
     'dry-run': { type: 'boolean', default: false },
@@ -75,7 +74,7 @@ function researchFor(domain: string) {
 const competitorsOf = args['competitors-of'] as string | undefined;
 const limit = parseInt(String(args.limit ?? '40'), 10);
 const rawLimit = parseInt(String(args['raw-limit'] ?? '300'), 10);
-const maxCost = parseFloat(String(args['max-cost'] ?? '2'));
+const maxCost = parseFloat(String(args['max-cost'] ?? '300'));
 const force = Boolean(args.force);
 const dryRun = Boolean(args['dry-run']);
 const verbose = Boolean(args.verbose);
@@ -106,7 +105,7 @@ function loadBrandDomains(site: string): BrandDomain[] {
 }
 
 async function main() {
-  console.log(chalk.bold(`\n=== Keyword Intel (DataForSEO Labs) — ${siteId} ===\n`));
+  console.log(chalk.bold(`\n=== Keyword Intel (DataForSEO tools via Firecrawl) — ${siteId} ===\n`));
   console.log(
     chalk.dim(
       'Weekly manual tool → writes keyword-intel-snapshots/ → feed into `npm run intelligence`\n',
@@ -114,20 +113,7 @@ async function main() {
   );
 
   if (!isDataForSeoConfigured()) {
-    console.error(chalk.red('DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD not set in .env\n'));
-    process.exit(1);
-  }
-
-  try {
-    const probe = await probeDataForSeo();
-    console.log(
-      chalk.dim(
-        `  Account: ${probe.login || 'ok'}` +
-          (probe.money != null ? ` · balance ~$${probe.money.toFixed(2)}` : ''),
-      ),
-    );
-  } catch (err: any) {
-    console.error(chalk.red(`Auth failed: ${err.message}\n`));
+    console.error(chalk.red('FIRECRAWL_API_KEY not set in .env (DataForSEO Labs goes through Firecrawl)\n'));
     process.exit(1);
   }
 
@@ -181,7 +167,7 @@ async function main() {
 
   for (const t of targets) {
     if (totalCost >= maxCost) {
-      console.log(chalk.yellow(`\n  Spend cap reached ($${totalCost.toFixed(2)} ≥ --max-cost ${maxCost}); skipping ${t.name} and later domains`));
+      console.log(chalk.yellow(`\n  Spend cap reached (${totalCost} ≥ --max-cost ${maxCost} Firecrawl credits); skipping ${t.name} and later domains`));
       break;
     }
     console.log(chalk.cyan(`\n${t.name} (${t.domain})`));
@@ -226,7 +212,7 @@ async function main() {
 
       console.log(
         chalk.dim(
-          `  Raw ${kw.keywords.length} → ${relevant.length} category-relevant · cost $${(ov.cost + kw.cost).toFixed(4)}`,
+          `  Raw ${kw.keywords.length} → ${relevant.length} category-relevant · ${ov.cost + kw.cost} Firecrawl credits`,
         ),
       );
       for (const k of relevant.slice(0, 8)) {
@@ -306,7 +292,7 @@ async function main() {
   console.log(chalk.bold(`\nSnapshot: ${file}`));
   console.log(
     chalk.dim(
-      `  Domains: ${reports.length} · fresh spend ~$${totalCost.toFixed(4)} (cache hits not counted) · schema v2 (relevantKeywords)`,
+      `  Domains: ${reports.length} · fresh spend ${totalCost} Firecrawl credits (cache hits not counted) · schema v2 (relevantKeywords)`,
     ),
   );
   console.log(

@@ -141,7 +141,7 @@ export async function runVerify(ctx: StageContext): Promise<void> {
     if (useExa) {
       // Exa path: semantic search with the full claim sentence
       if (options.verbose) {
-        console.log(chalk.dim(`    Exa verify: "${claim.sentence.slice(0, 60)}..."`));
+        console.log(chalk.dim(`    Web verify: "${claim.sentence.slice(0, 60)}..."`));
       }
 
       const page = await exaVerifyClaim(claim.sentence);
@@ -152,13 +152,13 @@ export async function runVerify(ctx: StageContext): Promise<void> {
       const q = matchQuality(claim, page.markdown);
       if (!q.supports) {
         if (options.verbose) {
-          console.log(chalk.dim(`    Exa verify miss: names ${q.nameHits}/${claim.names.length}, quantities ${q.quantityHits}/${claim.quantities.length} for ${page.url}`));
+          console.log(chalk.dim(`    Web verify miss: names ${q.nameHits}/${claim.names.length}, quantities ${q.quantityHits}/${claim.quantities.length} for ${page.url}`));
         }
         continue;
       }
 
       if (options.verbose) {
-        console.log(chalk.dim(`    Exa verify hit: "${claim.sentence.slice(0, 50)}..." → ${page.url}`));
+        console.log(chalk.dim(`    Web verify hit: "${claim.sentence.slice(0, 50)}..." → ${page.url}`));
       }
 
       const revised = await insertCitationLink(claim.sentence, page.url, page.title);

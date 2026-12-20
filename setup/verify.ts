@@ -4,6 +4,8 @@ import chalk from 'chalk';
 import yargs from 'yargs';
 import { hideBin } from 'yargs/helpers';
 import { readJson, siteDir } from './lib.js';
+import { SITES } from '../sites/index.js';
+import { productPageUrls } from '../shared/store/product.js';
 
 export interface Finding { level: 'error' | 'warn'; file: string; message: string }
 
@@ -110,6 +112,20 @@ export function verifySite(id: string): Finding[] {
     const tracked = new Set((prompts?.prompts ?? []).map((p) => p.text));
     const missing = curated.prompts.filter((p) => !tracked.has(p.question)).length;
     if (prompts && missing) warn('aeo-curated-queries.json', `${missing} curated prompt(s) are not in ontology/maps/prompts.json`);
+  }
+
+  // Business type: a local business needs its address and phone; a store needs product pages to check.
+  const cfg = SITES[id];
+  if (cfg?.siteType === 'local') {
+    const l = cfg.local;
+    if (!l?.address || !l.city || !l.phone) err('site.config.ts', 'siteType "local" needs local.address, local.city and local.phone (as the business writes them)');
+    else if (!l.mapsQueries?.length) warn('site.config.ts', 'local.mapsQueries is empty: map results will not be checked');
+  } else if (cfg?.local) warn('site.config.ts', `local is set but siteType is "${cfg.siteType ?? 'website'}": local-presence will not run in the weekly suite`);
+  if (cfg?.siteType === 'store') {
+    const pages = readJson<{ pages: Array<{ canonical: string }> }>(resolve(dir, 'ontology/maps/pages.json'))?.pages ?? [];
+    if (!productPageUrls(cfg.domain, cfg.store?.productPages, pages.map((p) => p.canonical)).length)
+      err('site.config.ts', 'siteType "store" needs product pages: list them in store.productPages or add /products/ URLs to ontology/maps/pages.json');
+    if (!cfg.store?.shoppingQueries?.length) warn('site.config.ts', 'store.shoppingQueries is empty: shopping results will not be checked');
   }
 
   for (const t of ['guides', 'comparisons', 'hub-article']) {

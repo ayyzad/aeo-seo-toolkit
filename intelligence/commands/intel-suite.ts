@@ -239,6 +239,7 @@ async function main(): Promise<void> {
   const site = getSite(siteId);
   const steps = resolveSuite(suite, {
     aeoEnabled: site.aeoEnabled,
+    siteType: site.siteType,
     only: only.length ? only : undefined,
     skip: skip.length ? skip : undefined,
   });

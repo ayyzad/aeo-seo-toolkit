@@ -1,12 +1,12 @@
 #!/usr/bin/env tsx
 /**
- * Competitive ads intelligence via Apify (Meta Ad Library + Google Ads Transparency).
+ * Competitive ads intelligence via Firecrawl (Adyntel: Meta Ad Library + Google Ads Transparency).
  * Research only: what competitors say in paid creative, as theme counts the
  * decision rules read. It does not track your own ad spend.
  *
- * Config: sites/<id>/ads-intel.json (advertisers, search terms, domains).
+ * Config: sites/<id>/ads-intel.json (advertisers and their domains; looked up by domains[0]).
  * Themes: sites/<id>/ontology/maps/themes.json.
- * Needs APIFY_TOKEN; --dry-run needs nothing.
+ * Needs FIRECRAWL_API_KEY; --dry-run needs nothing.
  *
  * Usage:
  *   npm run ads-intel
@@ -14,15 +14,17 @@
  *   npm run ads-intel -- --platform google
  *   npm run ads-intel -- --advertiser fetch
  *   npm run ads-intel -- --dry-run
- *   npm run ads-intel -- --force           # bypass Apify cache (re-spend)
+ *   npm run ads-intel -- --force           # bypass the 7-day cache (re-spend)
  */
 
 import chalk from 'chalk';
 import { parseArgs } from 'node:util';
-import { isApifyConfigured } from '../../shared/lib/apify.js';
+import { isFirecrawlConfigured } from '../../shared/lib/alexandria.js';
 import { DEFAULT_SITE_ID } from '../safe-args.js';
 import {
+  adsCallCredits,
   loadAdsIntelConfig,
+  planAdsCalls,
   scrapeAdsIntel,
   writeAdsIntelSnapshot,
   type AdPlatform,
@@ -72,8 +74,6 @@ async function main() {
   });
 
   console.log(chalk.cyan('Config'));
-  console.log(chalk.dim(`  Meta actor:   ${config.actors.meta}`));
-  console.log(chalk.dim(`  Google actor: ${config.actors.google}`));
   console.log(chalk.dim(`  Platforms:    ${platforms.join(', ')}`));
   console.log(chalk.dim(`  Country:      ${config.country}`));
   console.log(chalk.dim(`  Max ads/adv:  ${config.maxAdsPerAdvertiser}`));
@@ -81,7 +81,7 @@ async function main() {
   console.log(chalk.cyan('Advertisers'));
   for (const a of advertisers) {
     const role = a.role === 'own' ? chalk.green('own') : chalk.yellow('comp');
-    console.log(`  ${role}  ${a.name.padEnd(18)} meta="${a.metaSearch || '-'}" google="${a.googleSearch || a.domains?.[0] || '-'}"`);
+    console.log(`  ${role}  ${a.name.padEnd(18)} domain=${a.domains?.[0] || '-'}${a.facebookUrl ? ` facebook=${a.facebookUrl}` : ''}`);
   }
   console.log();
 
@@ -91,17 +91,25 @@ async function main() {
     return;
   }
 
+  const calls = planAdsCalls(config, advertisers, platforms);
+  const credits = calls.reduce((s, c) => s + adsCallCredits(c), 0);
+  console.log(
+    chalk.dim(
+      `Cost: up to ${credits} Firecrawl credits for ${calls.length} calls (an empty page and cached calls are free)\n`,
+    ),
+  );
+
   if (dryRun) {
-    console.log(chalk.dim('Dry run, no Apify calls.\n'));
+    console.log(chalk.dim('Dry run, no Firecrawl calls.\n'));
     return;
   }
 
-  if (!isApifyConfigured()) {
-    console.error(chalk.red('APIFY_TOKEN not set in .env (see .env.example)\n'));
+  if (!isFirecrawlConfigured()) {
+    console.error(chalk.red('FIRECRAWL_API_KEY not set in .env (see .env.example)\n'));
     process.exit(1);
   }
 
-  console.log(chalk.cyan('Scraping ad libraries via Apify…\n'));
+  console.log(chalk.cyan('Reading ad libraries via Firecrawl…\n'));
   console.log(
     chalk.dim(
       'Note: public ad libraries (Meta Ad Library, Google Ads Transparency), competitive research only.\n',

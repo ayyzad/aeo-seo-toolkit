@@ -17,8 +17,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { join } from "node:path";
-import { ENGINE, MODELS, arg, askJson, firecrawlCredits, flag, hostOf, normUrl, pool, scrapeMarkdown, usage } from "./lib.mjs";
+import { ENGINE, MODELS, arg, askJson, firecrawlCredits, flag, hostOf, normUrl, ownPageMarkdown, pool, readSitemap, scrapeMarkdown, usage } from "./lib.mjs";
 import { TACTICS, loadLedger } from "../../decisions/ledger/ledger.mjs";
+import { loadLearnings } from "../../decisions/ledger/store.mjs";
 import { buildSeed, writeSeed } from "./seed.mjs";
 import { addListFit, checkPages, liveTargetsOf } from "./live-check.mjs";
 import { canonBrand, canonEngine, canonPage, canonPrompt, loadCanonical, matchMisconceptions } from "../../ontology/canonical";
@@ -158,7 +159,8 @@ const corpusParts = await Promise.all(
     return r.ok ? `### ${SITE}/${p}\n${(await r.text()).slice(0, 16000)}` : "";
   }),
 );
-const homeMd = await (await fetch(SITE + "/", { headers: { Accept: "text/markdown" } })).text();
+const home = await ownPageMarkdown(SITE, SITE + "/");
+const homeMd = home.markdown;
 // Internal facts: the site's facts file, else the registry's facts (F#) when it has any.
 const facts = P.factsFile
   ? readFileSync(join(ENGINE, P.factsFile), "utf8")
@@ -196,9 +198,7 @@ log(`claims: ${claims.length}; wrong/outdated: ${claims.filter((c) => ["wrong", 
 const ownText = new Map();
 async function ownMarkdown(url) {
   if (ownText.has(url)) return ownText.get(url);
-  const path = new URL(url).pathname.replace(/\/$/, "");
-  const r = await fetch(path ? `${SITE}${path}.md` : SITE + "/", { headers: { Accept: "text/markdown" } });
-  const t = r.ok ? await r.text() : "";
+  const t = (await ownPageMarkdown(SITE, url)).markdown;
   ownText.set(url, t);
   return t;
 }
@@ -235,7 +235,7 @@ save("claims.json", claims.map((c) => ({ ...c, engines: [...c.engines], cited: [
 // today's page. --fresh-pages ignores the cache.
 const pageCacheFile = join(ENGINE, "sites", arg("site", "example-site"), "aeo-runs", "page-checks.json");
 const pageCache = existsSync(pageCacheFile) ? JSON.parse(readFileSync(pageCacheFile, "utf8")) : {};
-const pitched = new Set(loadLedger(join(ENGINE, "sites", arg("site", "example-site"))).actions.filter((x) => x.kind === "outreach" && ["sent", "verified", "done"].includes(x.status)).map((x) => x.target));
+const pitched = new Set((await loadLedger(arg("site", "example-site"))).actions.filter((x) => x.kind === "outreach" && ["sent", "verified", "done"].includes(x.status)).map((x) => x.target));
 const PAGE_DAYS = 14;
 const fresh = (l) => l?.page_kind && l.checkedAt && (Date.now() - Date.parse(l.checkedAt)) / 864e5 <= PAGE_DAYS;
 const targets = liveTargetsOf(pages, answers.length);
@@ -253,13 +253,12 @@ log(`live-checked ${checked.length} pages, ${reuse.length} from the page cache; 
 const robots = await (await fetch(`${SITE}/robots.txt`)).text();
 const AI_BOTS = ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-SearchBot", "PerplexityBot", "Google-Extended", "Bingbot", "Applebot-Extended", "CCBot"];
 const blocked = AI_BOTS.filter((b) => new RegExp(`User-agent:\\s*${b}[\\s\\S]*?Disallow:\\s*/\\s*$`, "im").test(robots));
-const sitemapXml = await (await fetch(`${SITE}/sitemap.xml`)).text();
-const sitemap = [...sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => normUrl(m[1]));
+const sitemap = (await readSitemap(`${SITE}/sitemap.xml`)).map(normUrl);
 const technical = {
   robotsBlocksAiBots: blocked,
   sitemapUrls: sitemap.length,
   llmsTxt: (await fetch(`${SITE}/llms.txt`)).status,
-  homeMarkdown: homeMd.length > 500,
+  homeMarkdown: home.native && homeMd.length > 500,
   ownPagesCitedNeverInSitemap: pages.filter((p) => p.type === "own" && !sitemap.includes(p.url)).map((p) => p.url),
   engines: Object.fromEntries(Object.entries(byEngine).map(([e, v]) => [e, { answers: v.answers, ownNamedPct: pct(v.ownNamed, v.answers), ownCitedPct: pct(v.ownCited, v.answers) }])),
 };
@@ -385,9 +384,8 @@ Return {"actions":[...]} only.`;
 const kinds = ["outreach", "community", "page_edit", "accuracy", "new_page", "technical"];
 // What the ledger already knows: open work, failures not to repeat, tactic records.
 const ledgerSite = arg("site", "example-site");
-const ledger = loadLedger(join(ENGINE, "sites", ledgerSite));
-const learningsFile = join(ENGINE, "sites", ledgerSite, "learnings.json");
-const learned = existsSync(learningsFile) ? JSON.parse(readFileSync(learningsFile, "utf8")) : null;
+const ledger = await loadLedger(ledgerSite);
+const learned = await loadLearnings(ledgerSite);
 const ledgerBrief = JSON.stringify({
   openOrShipped: ledger.actions.filter((a) => !["dismissed", "superseded"].includes(a.status)).map((a) => ({ kind: a.kind, tactic: a.tactic, target: a.target, title: a.title.slice(0, 100), status: a.status, outcome: a.outcome })).slice(0, 150),
   doNotRepeat: learned?.doNotRepeat ?? [],
