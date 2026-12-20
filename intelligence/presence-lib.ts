@@ -11,6 +11,9 @@ import type { LocalSnapshot, MapPackResult } from '../shared/local/types.js';
 import type { SiteConfig } from '../shared/sites/types.js';
 import { checkProductPage, productPageUrls } from '../shared/store/product.js';
 import type { ShoppingResult, StoreSnapshot } from '../shared/store/types.js';
+import { alexandria, estimateCredits, isFirecrawlConfigured, type AlexandriaCall } from '../shared/lib/alexandria.js';
+import { mapPackCalls, parseMapPack } from '../shared/local/maps.js';
+import { parseShopping, shoppingCalls } from '../shared/store/shopping.js';
 
 export interface FetchedPage {
   status: number;
@@ -90,4 +93,50 @@ export function writeSnapshot(dir: string, snap: { meta: { window: { id: string 
   const promoted = snap.pages.some((p) => p.status > 0 && p.status < 400);
   if (promoted) writeFileSync(join(dir, 'latest.json'), json);
   return { dated, promoted };
+}
+
+/** The paid half of a presence run: which calls it would make and what they cost. */
+export interface PaidPlan {
+  calls: AlexandriaCall[];
+  credits: number;
+  /** Why nothing is collected (no queries, --free, no key); null when the calls will run. */
+  skip: string | null;
+}
+
+export function planPaid(calls: AlexandriaCall[], opts: { free?: boolean; what: string; configKey: string }): PaidPlan {
+  const credits = estimateCredits(calls);
+  if (!calls.length) return { calls, credits, skip: `no ${opts.configKey} in site.config.ts` };
+  if (opts.free) return { calls, credits, skip: '--free' };
+  if (!isFirecrawlConfigured()) return { calls, credits, skip: 'FIRECRAWL_API_KEY not set' };
+  return { calls, credits, skip: null };
+}
+
+export const mapPackPlan = (site: SiteConfig, free?: boolean) =>
+  planPaid(site.local ? mapPackCalls(site.local) : [], { free, what: 'map results', configKey: 'local.mapsQueries' });
+
+export const shoppingPlan = (site: SiteConfig, free?: boolean) =>
+  planPaid(shoppingCalls(site.store?.shoppingQueries ?? [], site.store?.country), { free, what: 'shopping results', configKey: 'store.shoppingQueries' });
+
+/** Runs the map calls. A query whose call failed is left out (and reported), not recorded as "absent". */
+export async function collectMapPack(site: SiteConfig, plan: PaidPlan, warn: (m: string) => void = console.warn): Promise<MapPackResult[]> {
+  const want = expectedFrom(site.displayName, site.local!);
+  const results = await alexandria(plan.calls);
+  const out: MapPackResult[] = [];
+  results.forEach((r, i) => {
+    const query = String(plan.calls[i]!.options?.query ?? '');
+    if (r.error) warn(`Map results for "${query}" failed: ${r.error.message}`);
+    else out.push(parseMapPack(query, r.data ?? r.records, want, site.domain));
+  });
+  return out;
+}
+
+export async function collectShopping(site: SiteConfig, plan: PaidPlan, ownNames: string[], warn: (m: string) => void = console.warn): Promise<ShoppingResult[]> {
+  const results = await alexandria(plan.calls);
+  const out: ShoppingResult[] = [];
+  results.forEach((r, i) => {
+    const query = String(plan.calls[i]!.options?.query ?? '');
+    if (r.error) warn(`Shopping results for "${query}" failed: ${r.error.message}`);
+    else out.push(parseShopping(query, r.data, ownNames, site.domain));
+  });
+  return out;
 }

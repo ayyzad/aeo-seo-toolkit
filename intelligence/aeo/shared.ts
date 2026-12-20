@@ -103,7 +103,7 @@ export { isClaudeSearchConfigured };
 export { isDataForSeoConfigured };
 
 /**
- * Google AI Overview for one prompt, via DataForSEO.
+ * Google AI Overview for one prompt, through Firecrawl (Cloro Google search with the overview, 7 credits).
  *
  * `error: 'not-configured'` → engine skipped (no credentials).
  * `error: 'no-overview'` → Google served no overview. That is not a miss —

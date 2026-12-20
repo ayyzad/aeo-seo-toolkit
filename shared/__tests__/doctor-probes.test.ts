@@ -34,20 +34,19 @@ const byName = async (opts: Parameters<typeof runProbes>[0]) =>
 
 describe('runProbes', () => {
   it('skips a service whose key the caller did not check, even when the key is set', async () => {
-    vi.stubEnv('SERPER_API_KEY', 'test');
     vi.stubEnv('FIRECRAWL_API_KEY', 'test');
     const r = await byName({ keys: new Set(['APIFY_TOKEN_NOT_SET']) });
-    expect(r.serper.status).toBe('skip');
     expect(r.firecrawl.status).toBe('skip');
     expect(calls).toEqual([]);
   });
 
-  it('reads the environment when no keys are passed, and never spends with free', async () => {
-    vi.stubEnv('SERPER_API_KEY', 'test');
-    expect((await byName({ free: true })).serper).toMatchObject({ status: 'skip' });
-    expect(calls).toEqual([]);
-    expect((await byName({})).serper.status).toBe('ok');
-    expect(calls.map((c) => c.url)).toEqual(['https://google.serper.dev/search']);
+  it('reads the environment when no keys are passed; Serper and Exa are gone (Firecrawl covers both)', async () => {
+    vi.stubEnv('FIRECRAWL_API_KEY', 'test');
+    const r = await byName({ free: true });
+    expect(r.firecrawl.status).toBe('ok');
+    expect(r.serper).toBeUndefined();
+    expect(calls.map((c) => c.url)).toEqual(['https://api.firecrawl.dev/v2/team/credit-usage']);
+    expect(ENV_REQUIREMENTS.some((e) => e.key === 'SERPER_API_KEY' || e.key === 'EXA_API_KEY')).toBe(false);
   });
 
   it('probes Claude through AI Gateway with no Anthropic key', async () => {

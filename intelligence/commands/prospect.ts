@@ -9,7 +9,7 @@
  *
  * Usage:
  *   npm run prospect
- *   npm run prospect -- --backlinks --max-cost 1
+ *   npm run prospect -- --backlinks --max-cost 100   (Firecrawl credits, 11 a domain)
  *   npm run prospect -- --dry-run
  *   npm run prospect -- --json
  */
@@ -39,7 +39,7 @@ const { values: args } = parseArgs({
     site: { type: 'string' },
     limit: { type: 'string', default: '10' },
     backlinks: { type: 'boolean', default: false },
-    'max-cost': { type: 'string', default: '1' },
+    'max-cost': { type: 'string', default: '100' },
     'dry-run': { type: 'boolean', default: false },
     json: { type: 'boolean', default: false },
     force: { type: 'boolean', default: false },
@@ -50,7 +50,7 @@ const { values: args } = parseArgs({
 const siteId = (args.site as string) || DEFAULT_SITE_ID;
 const limit = parseInt(String(args.limit ?? '10'), 10);
 const wantBacklinks = Boolean(args.backlinks);
-const maxCost = parseFloat(String(args['max-cost'] ?? '1'));
+const maxCost = parseFloat(String(args['max-cost'] ?? '100'));
 const dryRun = Boolean(args['dry-run']);
 const asJson = Boolean(args.json);
 const force = Boolean(args.force);
@@ -79,7 +79,7 @@ async function main() {
   console.log();
 
   if (dryRun) {
-    console.log(chalk.dim('  (dry-run — no Serper / backlinks spend)\n'));
+    console.log(chalk.dim('  (dry-run — no Firecrawl / backlinks spend)\n'));
     return;
   }
 
@@ -108,7 +108,7 @@ async function main() {
   let spent = 0;
   if (wantBacklinks) {
     if (!isDataForSeoConfigured()) {
-      console.log(chalk.yellow('  --backlinks skipped: DataForSEO not configured'));
+      console.log(chalk.yellow('  --backlinks skipped: FIRECRAWL_API_KEY not set (DataForSEO goes through Firecrawl)'));
     } else {
       for (const t of targets.slice(0, 8)) {
         if (spent >= maxCost) break;
@@ -126,7 +126,7 @@ async function main() {
           console.log(chalk.yellow(`  backlinks ${t.domain}: ${String(err?.message).slice(0, 100)}`));
         }
       }
-      console.log(chalk.dim(`  Backlinks spend ~$${spent.toFixed(4)}`));
+      console.log(chalk.dim(`  Backlinks spend ${spent} Firecrawl credits`));
     }
   }
 

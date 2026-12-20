@@ -169,6 +169,8 @@ export interface LocalConfig {
   phone: string;
   /** Searches whose map results should show the business ("espresso repair near me", "coffee shop in Leith"). */
   mapsQueries?: string[];
+  /** Two-letter country the map results are ranked for (and limited to); default US ranking. */
+  country?: string;
   /** Pages expected to carry the address and phone (paths or URLs); default: the home page plus pages.json entries whose path mentions contact, about, location or visit. */
   napPages?: string[];
 }
@@ -178,4 +180,6 @@ export interface StoreConfig {
   productPages?: string[];
   /** Shopping searches whose product results should show the store ("compact espresso machine under 500"). */
   shoppingQueries?: string[];
+  /** Two-letter country for shopping results; default US. */
+  country?: string;
 }

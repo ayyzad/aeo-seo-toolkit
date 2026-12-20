@@ -127,7 +127,7 @@ export async function scanCompetitorContent(opts: {
   force?: boolean;
 }): Promise<CompetitorContentSnapshot> {
   if (!isExaConfigured()) {
-    throw new Error('EXA_API_KEY not set — competitor content discovery uses Exa');
+    throw new Error('FIRECRAWL_API_KEY not set — competitor content discovery uses Firecrawl search');
   }
 
   const config = loadCompetitorContentConfig(opts.siteId);

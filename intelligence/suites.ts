@@ -243,14 +243,30 @@ export const SUITE_STEPS: readonly SuiteStepDef[] = [
     from: 'free',
     cost: 'free',
     why: 'Plain fetch of the site\'s own pages: name, address and phone on each, and the LocalBusiness markup (shared/local/nap.ts). Local businesses only (siteType "local"). Ontology seed (local-snapshots).',
+    args: ['--free'],
     siteTypes: ['local'],
+    upgradeFrom: {
+      market: {
+        args: [],
+        cost: 'paid-api',
+        why: 'Adds map results for each local.mapsQueries entry: Firecrawl firecrawl-maps businesses/search, 10 credits a query (shared/local/maps.ts).',
+      },
+    },
   },
   {
     script: 'store-presence',
     from: 'free',
     cost: 'free',
     why: 'Plain fetch of the product pages: schema.org Product and Offer data (shared/store/product.ts). Online stores only (siteType "store"). Ontology seed (store-snapshots).',
+    args: ['--free'],
     siteTypes: ['store'],
+    upgradeFrom: {
+      market: {
+        args: [],
+        cost: 'paid-api',
+        why: 'Adds shopping results for each store.shoppingQueries entry: Firecrawl cloro search/google product cards, 5 credits a query (shared/store/shopping.ts).',
+      },
+    },
   },
   {
     script: 'page-meta',
@@ -321,7 +337,7 @@ export const SUITE_STEPS: readonly SuiteStepDef[] = [
     script: 'reddit',
     from: 'market',
     cost: 'paid-api',
-    why: 'apify.ts curated subreddits. Ontology seed (reddit-snapshots).',
+    why: 'Firecrawl (ScrapeCreators) Reddit search, curated subreddit feeds and the busiest brand/competitor comment threads, 1 Firecrawl credit per call. Needs FIRECRAWL_API_KEY (fails without it). Responses are cached 7 days, --force re-spends. Ontology seed (reddit-snapshots).',
     acceptsForce: true,
   },
   {
@@ -335,14 +351,14 @@ export const SUITE_STEPS: readonly SuiteStepDef[] = [
     script: 'ads-intel',
     from: 'market',
     cost: 'paid-api',
-    why: 'apify.ts runs a Meta Ad Library and a Google Ads Transparency actor per advertiser in sites/<id>/ads-intel.json. Needs APIFY_TOKEN (fails without it); does nothing when no advertiser is listed. Billed per Apify actor run; responses are cached 7 days, --force re-spends. Ontology seed (ads-intel-snapshots).',
+    why: 'Firecrawl (Adyntel) reads one Meta Ad Library page and one Google Ads Transparency page per advertiser in sites/<id>/ads-intel.json, by its domain. Needs FIRECRAWL_API_KEY (fails without it); does nothing when no advertiser is listed. 5 Firecrawl credits per Meta page and 10 per Google page (copy text included), empty pages free; responses are cached 7 days, --force re-spends. Ontology seed (ads-intel-snapshots).',
     acceptsForce: true,
   },
   {
     script: 'social',
     from: 'market',
     cost: 'paid-api',
-    why: 'apify.ts runs an Instagram, TikTok or Facebook post actor per enabled account in sites/<id>/social-accounts.json. Needs APIFY_TOKEN (fails without it); does nothing when no account is listed. Billed per Apify actor run; responses are cached 7 days, --force re-spends. Only a full run (no --account/--platform/--*-only filter) replaces latest.json, the seed the ontology reads; the rules count competitor accounts only, so list your own accounts as enabled: false to save spend. Ontology seed (social-snapshots).',
+    why: 'Firecrawl (ScrapeCreators) reads Instagram, TikTok or Facebook posts per enabled account in sites/<id>/social-accounts.json. Needs FIRECRAWL_API_KEY (fails without it); does nothing when no account is listed. 1 Firecrawl credit per page of about a dozen posts; responses are cached 7 days, --force re-spends. Only a full run (no --account/--platform/--*-only filter) replaces latest.json, the seed the ontology reads; the rules count competitor accounts only, so list your own accounts as enabled: false to save spend. Ontology seed (social-snapshots).',
     acceptsForce: true,
   },
 

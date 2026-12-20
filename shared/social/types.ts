@@ -1,5 +1,5 @@
 /**
- * Social organic measurement domain (Apify scrapes of own + competitor accounts).
+ * Social organic measurement domain (Firecrawl ScrapeCreators reads of own + competitor accounts).
  * Complements GSC/GA4: what competitors post and what earns engagement, not search demand.
  */
 
@@ -23,7 +23,7 @@ export interface SocialAccountConfig {
 }
 
 export interface SocialRegistry {
-  /** Default Apify actor ids (overridable per platform) */
+  /** Retired Apify actor ids: posts now come from Firecrawl (ScrapeCreators); kept so old configs load. */
   actors: {
     instagram: string;
     /** Prefer clockworks/tiktok-scraper (subtitles) over free-tiktok-scraper */
@@ -85,7 +85,8 @@ export interface SocialAccountSummary {
 export interface SocialSnapshotMeta {
   siteId: string;
   generatedAt: string;
-  source: 'apify';
+  /** 'apify' in snapshots written before the move to Firecrawl. */
+  source: 'apify' | 'firecrawl';
   schemaVersion: 1;
   accountsScraped: number;
   accountsFailed: number;

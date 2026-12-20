@@ -23,7 +23,7 @@ export function buildSocialSnapshot(args: {
     meta: {
       siteId: args.siteId,
       generatedAt: new Date().toISOString(),
-      source: 'apify',
+      source: 'firecrawl',
       schemaVersion: 1,
       accountsScraped: byAccount.filter((a) => a.posts > 0).length,
       accountsFailed: args.accountsFailed,

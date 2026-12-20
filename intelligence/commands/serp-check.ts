@@ -2,7 +2,7 @@
 /**
  * Zero-Click SERP Diagnosis — why do we rank well and still get no clicks?
  *
- * Costs Serper credits (one search per query checked) — everything else is GSC.
+ * Costs Firecrawl credits (one Google page per query checked, 5 credits, Cloro via Alexandria) — everything else is GSC.
  *
  * Ranking in the top few results with ~0 clicks usually is not a snippet problem.
  * Something above the organic result is absorbing the click: an AI Overview, a
@@ -12,7 +12,7 @@
  *
  * Selection: queries with >= --min-impressions, position <= --max-position, and
  * CTR at or below --max-ctr. Sorted by impressions, capped by --limit — the cap
- * is what bounds Serper spend, so it is reported explicitly.
+ * is what bounds Firecrawl spend, so it is reported explicitly.
  *
  * Two limits worth knowing before trusting a clean result:
  *
@@ -40,7 +40,8 @@ import { parseArgs } from 'node:util';
 import { querySearchAnalytics } from '../../shared/lib/gsc.js';
 import { getSite } from '../../shared/sites/registry.js';
 import { requireGscSiteUrl } from '../../shared/sites/analytics.js';
-import { searchGoogleRaw, type RawSerpFeatures } from '../../shared/lib/serper.js';
+import { GOOGLE_SEARCH_CREDITS, searchGoogleRaw, type RawSerpFeatures } from '../../shared/lib/serper.js';
+import { isFirecrawlConfigured } from '../../shared/lib/alexandria.js';
 import { getAiOverview, isDataForSeoConfigured } from '../../shared/lib/dataforseo.js';
 import { fmtDate, lookbackWindow } from '../dates.js';
 
@@ -215,7 +216,7 @@ async function main() {
       `Selection: >=${minImpressions} imp · pos <= ${maxPosition} · CTR <= ${(maxCtr * 100).toFixed(2)}% (${days}d)`,
     ));
   }
-  console.log(chalk.dim(`${totalQualifying} qualifying · checking ${toCheck.length} (Serper: ${toCheck.length} searches${isDataForSeoConfigured() ? ` · DataForSEO AIO: ${toCheck.length}` : ''})`));
+  console.log(chalk.dim(`${totalQualifying} qualifying · checking ${toCheck.length} (Google: ${toCheck.length} searches, ~${toCheck.length * GOOGLE_SEARCH_CREDITS} Firecrawl credits${isDataForSeoConfigured() ? ` · AI Overview: +2 credits each` : ''})`));
   if (totalQualifying > toCheck.length) {
     console.log(chalk.yellow(`  Capped by --limit ${limit} — ${totalQualifying - toCheck.length} qualifying queries not checked.`));
   }
@@ -226,7 +227,7 @@ async function main() {
   }
 
   if (dryRun) {
-    console.log(chalk.cyan.bold('\nWould check (no Serper spend):\n'));
+    console.log(chalk.cyan.bold('\nWould check (no Firecrawl spend):\n'));
     for (const c of toCheck) {
       console.log(`  ${String(c.impressions).padStart(4)} imp  ${String(c.clicks).padStart(2)} clk  pos ${c.position.toFixed(1).padStart(5)}  ${c.query}`);
     }
@@ -234,9 +235,14 @@ async function main() {
     return;
   }
 
+  if (!isFirecrawlConfigured()) {
+    console.error(chalk.red('FIRECRAWL_API_KEY not set (npm run doctor): the live SERP comes from Firecrawl.'));
+    process.exit(1);
+  }
+
   const useAio = isDataForSeoConfigured();
   if (!useAio) {
-    console.log(chalk.yellow(`  DataForSEO unset — AI Overview absorber will come from Serper only (treat absence as inconclusive).`));
+    console.log(chalk.yellow(`  DataForSEO unset — no AI Overview check (the Google search does not request it; treat absence as inconclusive).`));
   }
 
   const results: SerpDiagnosis[] = [];
@@ -270,7 +276,7 @@ async function main() {
       const message = err instanceof Error ? err.message : String(err);
       console.error(chalk.red(`    failed: ${message}`));
       if (/credit/i.test(message)) {
-        console.error(chalk.red('  Serper account has no credits — stopping here (top up at serper.dev, then re-run).'));
+        console.error(chalk.red('  Firecrawl account has no credits — stopping here (top up the plan, then re-run).'));
         break;
       }
     }
@@ -408,9 +414,8 @@ async function main() {
     if (viaDfs) {
       console.log(chalk.dim(`\n  No AI Overview present (DataForSEO) for any query checked.`));
     } else {
-      console.log(chalk.dim(`\n  No AI Overview returned by Serper for any query checked — treat as`));
-      console.log(chalk.dim(`  inconclusive, not clean. Serper's /search omits AIO blocks that DataForSEO`));
-      console.log(chalk.dim(`  shows at rank 1 (measured 0/8, 2026-09-08). Configure DataForSEO or spot-check by hand.`));
+      console.log(chalk.dim(`\n  No AI Overview checked — treat as inconclusive, not clean. The Google search`));
+      console.log(chalk.dim(`  does not request the AI Overview block. Configure DataForSEO or spot-check by hand.`));
     }
   }
   console.log();

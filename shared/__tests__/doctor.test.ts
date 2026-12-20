@@ -20,7 +20,7 @@ async function probedKeys(...flags: string[]): Promise<ReadonlySet<string>> {
   // Env files load from the working directory: point it away from a developer's real .env.
   vi.spyOn(process, 'cwd').mockReturnValue('/nonexistent');
   for (const r of ENV_REQUIREMENTS) vi.stubEnv(r.key, '');
-  for (const k of ['SERPER_API_KEY', 'APIFY_TOKEN', 'ANTHROPIC_API_KEY']) vi.stubEnv(k, 'test');
+  for (const k of ['FIRECRAWL_API_KEY', 'ANTHROPIC_API_KEY']) vi.stubEnv(k, 'test');
   vi.spyOn(console, 'log').mockImplementation(() => {});
   const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
   vi.mocked(runProbes).mockClear();
@@ -31,10 +31,10 @@ async function probedKeys(...flags: string[]): Promise<ReadonlySet<string>> {
 }
 
 describe('doctor --domain', () => {
-  it('keeps a blog key (Serper, a paid search) away from the probes under --domain intelligence', async () => {
-    expect([...(await probedKeys('--domain', 'intelligence'))].sort()).toEqual(['ANTHROPIC_API_KEY', 'APIFY_TOKEN']);
+  it('probes the shared keys (Claude, Firecrawl) under --domain intelligence too', async () => {
+    expect([...(await probedKeys('--domain', 'intelligence'))].sort()).toEqual(['ANTHROPIC_API_KEY', 'FIRECRAWL_API_KEY']);
   });
   it('probes every key that is set without --domain', async () => {
-    expect([...(await probedKeys())].sort()).toEqual(['ANTHROPIC_API_KEY', 'APIFY_TOKEN', 'SERPER_API_KEY']);
+    expect([...(await probedKeys())].sort()).toEqual(['ANTHROPIC_API_KEY', 'FIRECRAWL_API_KEY']);
   });
 });

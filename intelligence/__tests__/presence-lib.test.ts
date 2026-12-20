@@ -48,3 +48,33 @@ describe('presence snapshots', () => {
     expect(JSON.parse(readFileSync(join(dir, 'latest.json'), 'utf-8')).meta.window.id).toBe('2026-12-19');
   });
 });
+
+describe('the paid half', () => {
+  it('plans, skips and collects map and shopping results', async () => {
+    const { mapPackPlan, shoppingPlan, collectMapPack, collectShopping } = await import('../presence-lib.js');
+    const { useAlexandriaFetch } = await import('../../shared/lib/alexandria.js');
+    const saved = process.env.FIRECRAWL_API_KEY;
+    process.env.FIRECRAWL_API_KEY = 'test-key';
+    try {
+      const s = { ...site, local: { ...site.local!, mapsQueries: ['coffee leith', 'espresso repair leith'] }, store: { shoppingQueries: ['compact espresso'] } } as SiteConfig;
+      expect(mapPackPlan(site).skip).toMatch(/no local.mapsQueries/);
+      expect(mapPackPlan(s, true)).toMatchObject({ skip: '--free', credits: 20 });
+      const plan = mapPackPlan(s);
+      expect(plan).toMatchObject({ skip: null, credits: 20 });
+      useAlexandriaFetch(async (body: any) => ({
+        status: 200,
+        json: { data: { alexandria: body.alexandria.map((c: any) => (c.options.query === 'coffee leith' ? { data: { results: [{ name: 'Steamwell' }, { name: 'Brewline', phone: '0131 555 0100' }] } } : c.capability === 'search/google' ? { data: { shoppingCards: [{ title: 'Steamwell Mini', seller: 'Steamwell' }] } } : { error: { message: 'timeout' } })) } },
+      }));
+      const warnings: string[] = [];
+      const maps = await collectMapPack(s, plan, (m) => warnings.push(m));
+      expect(maps).toEqual([expect.objectContaining({ query: 'coffee leith', ownRank: 2 })]);
+      expect(warnings).toEqual(['Map results for "espresso repair leith" failed: timeout']);
+      const shop = await collectShopping(s, shoppingPlan(s), ['Brewline']);
+      expect(shop[0]).toMatchObject({ query: 'compact espresso', ownRank: null, listings: [expect.objectContaining({ seller: 'Steamwell' })] });
+    } finally {
+      useAlexandriaFetch();
+      if (saved === undefined) delete process.env.FIRECRAWL_API_KEY;
+      else process.env.FIRECRAWL_API_KEY = saved;
+    }
+  });
+});

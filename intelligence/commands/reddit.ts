@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * Reddit community intelligence via Apify.
+ * Reddit community intelligence via Firecrawl (ScrapeCreators Reddit search, subreddit feeds, comments).
  * Brand mentions, competitor chatter, pain points, opportunity angles.
  *
  * Usage:
@@ -8,7 +8,7 @@
  *   npm run reddit -- --searches-only
  *   npm run reddit -- --dry-run
  *   npm run reddit -- --verbose
- *   npm run reddit -- --force              # bypass Apify cache (re-spend)
+ *   npm run reddit -- --force              # bypass the 7-day cache (re-spend)
  *   npm run reddit -- --outreach           # ranked follow-up URLs from latest snapshot
  *   npm run reddit -- --outreach --limit 15
  */
@@ -17,10 +17,11 @@ import chalk from 'chalk';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { isApifyConfigured } from '../../shared/lib/apify.js';
+import { estimateCredits, isFirecrawlConfigured } from '../../shared/lib/alexandria.js';
 import {
   buildRedditOutreachList,
   loadRedditConfig,
+  planRedditCalls,
   readRedditSnapshot,
   renderRedditOutreachMarkdown,
   scrapeRedditIntel,
@@ -95,24 +96,30 @@ async function main() {
 
   const config = loadRedditConfig(siteId);
   console.log(chalk.cyan('Config'));
-  console.log(chalk.dim(`  Actor: ${config.actor}`));
   console.log(chalk.dim(`  Brand terms: ${config.brandTerms.join(', ')}`));
   console.log(chalk.dim(`  Competitors: ${config.competitorTerms.slice(0, 6).join(', ')}…`));
   console.log(chalk.dim(`  Pain queries: ${config.painPointQueries.length}`));
   console.log(chalk.dim(`  Subreddits: ${config.subreddits.join(', ')}`));
+  const plan = planRedditCalls(config, { searchesOnly });
+  const base = estimateCredits(plan.calls);
+  console.log(
+    chalk.dim(
+      `  Cost: ${base} Firecrawl credits for ${plan.calls.length} calls, up to ${base + plan.maxCommentThreads} with comment threads (cached calls are free)`,
+    ),
+  );
   console.log();
 
   if (dryRun) {
-    console.log(chalk.dim('Dry run — no Apify calls.\n'));
+    console.log(chalk.dim('Dry run — no Firecrawl calls.\n'));
     return;
   }
 
-  if (!isApifyConfigured()) {
-    console.error(chalk.red('APIFY_TOKEN not set in .env\n'));
+  if (!isFirecrawlConfigured()) {
+    console.error(chalk.red('FIRECRAWL_API_KEY not set in .env\n'));
     process.exit(1);
   }
 
-  console.log(chalk.cyan('Scraping Reddit via Apify…\n'));
+  console.log(chalk.cyan('Scraping Reddit via Firecrawl…\n'));
   const snapshot = await scrapeRedditIntel({
     siteId,
     searchesOnly,
@@ -167,7 +174,7 @@ async function main() {
   console.log(chalk.bold(`\nSnapshot: ${path}`));
   console.log(
     chalk.dim(
-      `  ${snapshot.signals.length} signals · ${snapshot.meta.searchesRun} actor runs\n`,
+      `  ${snapshot.signals.length} signals · ${snapshot.meta.searchesRun} calls\n`,
     ),
   );
 

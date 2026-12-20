@@ -65,20 +65,8 @@ export const config = {
   get anthropic() {
     return { apiKey: required('ANTHROPIC_API_KEY') };
   },
-  get serper() {
-    return { apiKey: required('SERPER_API_KEY') };
-  },
   get firecrawl() {
     return { apiKey: required('FIRECRAWL_API_KEY') };
-  },
-  get exa() {
-    return { apiKey: optional('EXA_API_KEY', '') || undefined };
-  },
-  get dataforseo() {
-    return {
-      login: optional('DATAFORSEO_LOGIN', '') || undefined,
-      password: optional('DATAFORSEO_PASSWORD', '') || undefined,
-    };
   },
   get openai() {
     return { apiKey: optional('OPENAI_API_KEY', '') || undefined };
@@ -115,8 +103,7 @@ export const ENV_REQUIREMENTS: EnvRequirement[] = [
   { key: 'CLAUDE_VIA_AI_GATEWAY', domain: 'shared', required: false, description: 'Set to 1 to send every Claude call through Vercel AI Gateway instead of the Anthropic key' },
   { key: 'AI_GATEWAY_API_KEY', domain: 'shared', required: false, description: 'AI Gateway key (or VERCEL_AI_GATEWAY_KEY); in a cloud environment hold it as a network secret instead' },
   { key: 'DATABASE_URL', domain: 'shared', required: true, description: 'Postgres (Neon) connection string: the action ledger, its history and every scan result live there' },
-  { key: 'SERPER_API_KEY', domain: 'blog', required: true, description: 'Google SERP (research + hydrate coverage)' },
-  { key: 'FIRECRAWL_API_KEY', domain: 'blog', required: true, description: 'Web scraping (research, verify, AEO sources)' },
+  { key: 'FIRECRAWL_API_KEY', domain: 'shared', required: true, description: 'Every outside data source: AI answers, Google results and AI Overviews, keyword and backlink data, Reddit, social, ads, maps, page scraping' },
   { key: 'GOOGLE_CLOUD_API_KEY', domain: 'shared', required: false, description: 'Gemini through its developer API (only for aeo-monitor; the Firecrawl collection does not need it)' },
   { key: 'SANITY_PROJECT_ID', domain: 'blog', required: false, description: 'Sanity project ID (only when a site uses output.kind = "sanity")' },
   { key: 'SANITY_DATASET', domain: 'blog', required: false, description: 'Sanity dataset (default: production)' },
@@ -126,15 +113,11 @@ export const ENV_REQUIREMENTS: EnvRequirement[] = [
   { key: 'GSC_CREDENTIALS_PATH', domain: 'intelligence', required: false, description: 'Path to GSC service-account JSON (also used for GA4 if GA4_CREDENTIALS_PATH unset)' },
   { key: 'GOOGLE_CREDENTIALS_JSON', domain: 'intelligence', required: false, description: 'The service-account JSON itself (raw or base64), for cloud sessions with no key file; used when no credentials path is set' },
   { key: 'GA4_CREDENTIALS_PATH', domain: 'intelligence', required: false, description: 'Optional override SA JSON for GA4 (defaults to GSC_CREDENTIALS_PATH)' },
-  { key: 'APIFY_TOKEN', domain: 'intelligence', required: false, description: 'Apify API token (transport for the Reddit scraper, the competitor ads libraries and competitor social posts)' },
-  { key: 'EXA_API_KEY', domain: 'blog', required: false, description: 'Semantic search / claim verification' },
   { key: 'SINGULAR_API_KEY', domain: 'intelligence', required: false, description: 'Optional conversion connector: Singular Reporting API (npm run singular, singular-paid). Unset = skipped, GA4 conversions are used' },
   { key: 'ASC_ISSUER_ID', domain: 'intelligence', required: false, description: 'Optional conversion connector: App Store Connect issuer id (npm run app-store)' },
   { key: 'ASC_KEY_ID', domain: 'intelligence', required: false, description: 'Optional: App Store Connect API key id (the id in the .p8 file name)' },
   { key: 'ASC_PRIVATE_KEY_PATH', domain: 'intelligence', required: false, description: 'Optional: path to the App Store Connect .p8 private key (keep it outside the repo)' },
   { key: 'ASC_APP_ID', domain: 'intelligence', required: false, description: 'Optional: numeric App Store app id (or EXAMPLE_ASC_APP_ID in a site config)' },
-  { key: 'DATAFORSEO_LOGIN', domain: 'intelligence', required: false, description: 'DataForSEO API login email (keyword/competitor Labs)' },
-  { key: 'DATAFORSEO_PASSWORD', domain: 'intelligence', required: false, description: 'DataForSEO API password (dashboard → API access)' },
   { key: 'INTEL_REPORTS_DIR', domain: 'intelligence', required: false, description: 'Absolute folder where intel-suite copies its reports and intel-brief reads them' },
   { key: 'INTEL_BRIEF_MODEL', domain: 'intelligence', required: false, description: 'Claude model for the intel brief (default: the Opus model in the code)' },
   { key: 'INTEL_CACHE_DIR', domain: 'intelligence', required: false, description: 'Folder for the provider response cache (default: ./data)' },

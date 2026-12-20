@@ -2,8 +2,8 @@
  * Live credential probes for `npm run doctor`.
  *
  * Each probe returns results instead of printing, so a caller decides what a failure means.
- * Every probe here is a free read (a models list, an account lookup, a one-row query), except
- * Serper's, which runs a real search: pass `{ free: true }` to skip it.
+ * Every probe here is a free read (a models list, an account lookup, a one-row query). `{ free: true }`
+ * skips any probe that would spend; none does today.
  *
  * App Store Connect and Singular are optional connectors: with no key they are skipped, never failed.
  */
@@ -23,7 +23,7 @@ export interface ProbeResult {
 }
 
 export interface ProbeOptions {
-  /** Skip probes that spend anything (Serper runs a paid search). */
+  /** Skip probes that spend anything (none does today). */
   free?: boolean;
   /** Keys the caller checked and found set. A probe whose key is not in it is skipped. Default: whatever the environment has. */
   keys?: ReadonlySet<string>;
@@ -45,13 +45,10 @@ export async function runProbes(opts: ProbeOptions = {}): Promise<ProbeResult[]>
   const probes: Array<() => Promise<ProbeResult[]>> = [
     () => probeDatabase(opts),
     () => probeAnthropic(opts),
-    () => probeSerper(opts),
     () => probeFirecrawl(opts),
     probeSanity,
     () => probeGsc(opts),
     () => probeGa4(opts),
-    () => probeApify(opts),
-    () => probeDataForSeo(opts),
     () => probeSingular(opts),
     () => probeAppStoreConnect(opts),
   ];
@@ -91,34 +88,6 @@ async function probeAnthropic(opts: ProbeOptions): Promise<ProbeResult[]> {
     return [{ name: 'anthropic', status: 'ok', detail: `reachable, ${describeClaudeRoute()}` }];
   } catch (err: any) {
     return [{ name: 'anthropic', status: 'fail', detail: `${describeClaudeRoute()}: ${msg(err)}` }];
-  }
-}
-
-async function probeSerper(opts: ProbeOptions): Promise<ProbeResult[]> {
-  if (!has(opts, 'SERPER_API_KEY')) return [{ name: 'serper', status: 'skip', detail: 'skipped (no key)' }];
-  if (opts.free) return [{ name: 'serper', status: 'skip', detail: 'not probed: each probe spends a search credit' }];
-  try {
-    const res = await fetch('https://google.serper.dev/search', {
-      method: 'POST',
-      headers: {
-        'X-API-KEY': required('SERPER_API_KEY'),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ q: 'espresso machine', num: 1 }),
-    });
-    if (!res.ok) {
-      // Serper's body says why ("Not enough credits") — a bare 400 sent people chasing a code bug.
-      let detail = '';
-      try {
-        detail = (await res.json())?.message ?? '';
-      } catch {
-        /* no body */
-      }
-      throw new Error(`HTTP ${res.status}${detail ? ` — ${detail}` : ''}`);
-    }
-    return [{ name: 'serper', status: 'ok', detail: 'reachable' }];
-  } catch (err: any) {
-    return [{ name: 'serper', status: 'fail', detail: msg(err) }];
   }
 }
 
@@ -238,30 +207,6 @@ async function probeGa4(opts: ProbeOptions): Promise<ProbeResult[]> {
     return out;
   } catch (err: any) {
     return [{ name: 'ga4', status: 'fail', detail: msg(err, 120) }];
-  }
-}
-
-async function probeApify(opts: ProbeOptions): Promise<ProbeResult[]> {
-  if (!has(opts, 'APIFY_TOKEN')) return [{ name: 'apify', status: 'skip', detail: 'skipped (no APIFY_TOKEN)' }];
-  try {
-    const { probeApifyToken } = await import('./lib/apify.js');
-    const me = await probeApifyToken();
-    return [{ name: 'apify', status: 'ok', detail: me.username ? `user=${me.username}` : 'token ok' }];
-  } catch (err: any) {
-    return [{ name: 'apify', status: 'fail', detail: msg(err, 100) }];
-  }
-}
-
-async function probeDataForSeo(opts: ProbeOptions): Promise<ProbeResult[]> {
-  if (!has(opts, 'DATAFORSEO_LOGIN') || !has(opts, 'DATAFORSEO_PASSWORD')) {
-    return [{ name: 'dataforseo', status: 'skip', detail: 'skipped (no login/password)' }];
-  }
-  try {
-    const { probeDataForSeo: probe } = await import('./lib/dataforseo.js');
-    const me = await probe();
-    return [{ name: 'dataforseo', status: 'ok', detail: `${me.login || 'ok'}${me.money != null ? ` · balance ~$${me.money.toFixed(2)}` : ''}` }];
-  } catch (err: any) {
-    return [{ name: 'dataforseo', status: 'fail', detail: msg(err, 100) }];
   }
 }
 

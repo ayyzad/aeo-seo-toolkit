@@ -5,13 +5,13 @@ export type AdvertiserRole = 'own' | 'competitor';
 export interface AdsIntelAdvertiser {
   id: string;
   name: string;
-  /** Search string for Meta Ad Library */
+  /** Retired: the Apify keyword search for the Meta Ad Library. Lookups now go by domain (or facebookUrl). */
   metaSearch?: string;
-  /** Search string for Google Ads Transparency */
+  /** Retired: the Apify keyword search for Google Ads Transparency. Lookups now go by domains[0]. */
   googleSearch?: string;
   /**
-   * Primary brand domains (e.g. steamwell.example). Used to filter out keyword-noise
-   * ads that match the search string but land on unrelated sites.
+   * Primary brand domains (e.g. steamwell.example). domains[0] is the company the ad libraries are
+   * looked up by; all of them filter out ads that land on unrelated sites.
    */
   domains?: string[];
   /**
@@ -19,12 +19,18 @@ export interface AdsIntelAdvertiser {
    * (e.g. an app-store package id).
    */
   urlHints?: string[];
+  /**
+   * The advertiser's Facebook page URL (https://www.facebook.com/...). The Meta Ad Library lookup uses
+   * domains[0] when set, otherwise this.
+   */
+  facebookUrl?: string;
   enabled?: boolean;
   role?: AdvertiserRole;
 }
 
 export interface AdsIntelConfig {
-  actors: {
+  /** Retired Apify actor ids: ads now come from Firecrawl (Adyntel); ignored, kept so old configs load. */
+  actors?: {
     meta: string;
     google: string;
   };
@@ -63,7 +69,8 @@ export interface AdsIntelSnapshot {
   meta: {
     siteId: string;
     generatedAt: string;
-    source: 'apify';
+    /** 'apify' in snapshots written before the move to Firecrawl. */
+    source: 'apify' | 'firecrawl';
     schemaVersion: 1;
     advertisersScraped: number;
     advertisersFailed: number;

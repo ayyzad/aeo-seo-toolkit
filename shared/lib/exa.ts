@@ -1,7 +1,10 @@
-import Exa from 'exa-js';
-import { getConfig } from '../config.js';
+/**
+ * Semantic-ish web search with page text. Keeps the Exa names and types so callers did not change; it now
+ * runs on Firecrawl's search endpoint (firecrawl-search.ts), with FIRECRAWL_API_KEY.
+ */
 import type { ScrapedPage } from '../pipeline/types.js';
-import { withIntelCache } from './intel-cache.js';
+import { isFirecrawlConfigured } from './alexandria.js';
+import { firecrawlSearch, type FirecrawlSearchRequest } from './firecrawl-search.js';
 
 const EXCLUDED_DOMAINS = [
   'reddit.com',
@@ -16,27 +19,20 @@ const EXCLUDED_DOMAINS = [
   'linkedin.com',
 ];
 
-let _client: Exa | null = null;
-
-function getClient(): Exa | null {
-  if (_client) return _client;
-  const key = getConfig().exa.apiKey;
-  if (!key) return null;
-  _client = new Exa(key);
-  return _client;
-}
-
-/** Check whether Exa is configured (API key present). */
+/** Exa is gone: the same search runs on Firecrawl's search endpoint, with the same key as everything else. */
 export function isExaConfigured(): boolean {
-  return !!getConfig().exa.apiKey;
+  return isFirecrawlConfigured();
 }
 
 export interface ExaSearchHit {
   url: string;
   title: string;
   text?: string;
+  /** Set for news results only: Firecrawl's web results carry no date. */
   publishedDate?: string;
+  /** No source any more: always undefined. */
   author?: string;
+  /** No source any more (Firecrawl returns rank order, no score): always undefined. */
   score?: number;
 }
 
@@ -48,9 +44,14 @@ export interface ExaSearchOptions {
   excludeDomains?: string[];
   /** Prefer recent content when true */
   recentDays?: number;
+  /**
+   * Mapped where Firecrawl has an equivalent: news → news source, research paper → research category,
+   * pdf → pdf category, github → developer category. company / tweet / personal site are ignored.
+   */
   category?: 'company' | 'news' | 'research paper' | 'github' | 'tweet' | 'personal site' | 'pdf';
-  /** Use neural/auto semantic search */
+  /** Ignored: Firecrawl search has no neural/keyword switch. Kept so callers compile. */
   type?: 'auto' | 'neural' | 'keyword';
+  /** Page markdown is cut to this many characters. */
   maxCharacters?: number;
   /** Bypass intel-cache (default 7d) */
   force?: boolean;
@@ -58,105 +59,66 @@ export interface ExaSearchOptions {
   verbose?: boolean;
 }
 
-/**
- * General Exa search with optional contents — primary discovery for competitor content intel.
- * Cached by query + options (7d TTL) so re-scans don't re-spend.
- */
-export async function exaSearch(
-  query: string,
-  opts: ExaSearchOptions = {},
-): Promise<ExaSearchHit[]> {
-  const client = getClient();
-  if (!client) {
-    throw new Error('EXA_API_KEY not set');
-  }
+const CATEGORY: Partial<Record<NonNullable<ExaSearchOptions['category']>, 'research' | 'pdf' | 'developer'>> = {
+  'research paper': 'research',
+  pdf: 'pdf',
+  github: 'developer',
+};
 
-  const numResults = opts.numResults ?? 8;
-  const maxCharacters = opts.maxCharacters ?? 4000;
-  const excludeDomains = opts.excludeDomains ?? EXCLUDED_DOMAINS;
-  const type = opts.type ?? 'auto';
-
-  // recentDays is relative — stabilize cache key on the day bucket, not wall-clock ISO
-  const recentBucket =
-    opts.recentDays && opts.recentDays > 0
-      ? `${opts.recentDays}d@${new Date().toISOString().slice(0, 10)}`
-      : null;
-
-  const cacheParts = {
+/** The Firecrawl search request an exaSearch call makes (exported for tests and cost estimates). */
+export function exaSearchRequest(query: string, opts: ExaSearchOptions = {}): FirecrawlSearchRequest {
+  const category = opts.category ? CATEGORY[opts.category] : undefined;
+  return {
     query,
-    numResults,
-    maxCharacters,
-    includeDomains: opts.includeDomains ?? null,
-    excludeDomains,
-    recentBucket,
-    category: opts.category ?? null,
-    type,
+    limit: opts.numResults ?? 8,
+    sources: opts.category === 'news' ? ['news'] : undefined,
+    categories: category ? [category] : undefined,
+    includeDomains: opts.includeDomains?.length ? opts.includeDomains : undefined,
+    excludeDomains: opts.excludeDomains ?? EXCLUDED_DOMAINS,
+    // A day bucket, so the cache key is stable within a day.
+    date:
+      opts.recentDays && opts.recentDays > 0
+        ? { from: new Date(Date.now() - opts.recentDays * 86400000).toISOString().slice(0, 10) }
+        : undefined,
+    scrape: true,
   };
+}
 
-  // Errors propagate out of the cached function so an outage is never stored
-  // as "no results" for seven days; callers still get an empty array.
+/**
+ * Web search with page contents: primary discovery for competitor content intel. Now Firecrawl search
+ * (2 credits per 10 results + 1 per scraped page; see firecrawl-search.ts). Cached by request (7d TTL),
+ * so re-scans don't re-spend. Returns [] on failure, as before.
+ */
+export async function exaSearch(query: string, opts: ExaSearchOptions = {}): Promise<ExaSearchHit[]> {
+  if (!isFirecrawlConfigured()) {
+    throw new Error('FIRECRAWL_API_KEY not set');
+  }
+  const maxCharacters = opts.maxCharacters ?? 4000;
   try {
-    return await withIntelCache(
-    'exa',
-    cacheParts,
-    async () => {
-      const startPublishedDate =
-        opts.recentDays && opts.recentDays > 0
-          ? new Date(Date.now() - opts.recentDays * 86400000).toISOString()
-          : undefined;
-
-      {
-        const response = await client.searchAndContents(query, {
-          numResults,
-          type,
-          text: { maxCharacters },
-          includeDomains: opts.includeDomains?.length ? opts.includeDomains : undefined,
-          excludeDomains: excludeDomains.length ? excludeDomains : undefined,
-          startPublishedDate,
-          category: opts.category,
-        } as any);
-
-        return (response.results || [])
-          .filter((r) => r.url)
-          .map((r) => {
-            const row = r as {
-              url: string;
-              title?: string | null;
-              text?: string;
-              publishedDate?: string;
-              author?: string;
-              score?: number;
-            };
-            return {
-              url: row.url,
-              title: row.title || row.url,
-              text: row.text || undefined,
-              publishedDate: row.publishedDate,
-              author: row.author,
-              score: row.score,
-            };
-          });
-      }
-    },
-    {
+    const hits = await firecrawlSearch(exaSearchRequest(query, opts), {
       force: opts.force,
-      ttlHours: opts.cacheTtlHours,
+      cacheTtlHours: opts.cacheTtlHours,
       onHit: () => {
-        if (opts.verbose) console.log(`    [cache hit] Exa: ${query.slice(0, 60)}`);
+        if (opts.verbose) console.log(`    [cache hit] Firecrawl search: ${query.slice(0, 60)}`);
       },
       onMiss: () => {
-        if (opts.verbose) console.log(`    [cache miss] Exa: ${query.slice(0, 60)}`);
+        if (opts.verbose) console.log(`    [cache miss] Firecrawl search: ${query.slice(0, 60)}`);
       },
-    },
-  );
+    });
+    return (hits ?? []).map((h) => ({
+      url: h.url,
+      title: h.title || h.url,
+      text: h.markdown ? h.markdown.slice(0, maxCharacters) : undefined,
+      publishedDate: h.date,
+    }));
   } catch (err: any) {
-    console.log(`    Warning: Exa search failed: ${err.message}`);
+    console.log(`    Warning: Firecrawl search failed: ${err.message}`);
     return [];
   }
 }
 
 /**
- * Search Exa for data-rich pages and return them as ScrapedPage[].
+ * Search for data-rich pages and return them as ScrapedPage[].
  * Used by the research stage to supplement SERP data with data-rich pages.
  */
 export async function exaSearchFacts(query: string, numResults = 5): Promise<ScrapedPage[]> {
@@ -171,7 +133,7 @@ export async function exaSearchFacts(query: string, numResults = 5): Promise<Scr
 }
 
 /**
- * Search Exa for a page that verifies a specific claim sentence.
+ * Search for a page that verifies a specific claim sentence.
  * Returns the first valid (non-social-media) result, or null.
  */
 export async function exaVerifyClaim(claim: string): Promise<ScrapedPage | null> {
@@ -189,7 +151,7 @@ export async function exaVerifyClaim(claim: string): Promise<ScrapedPage | null>
     }
     return null;
   } catch (err: any) {
-    console.log(`    Warning: Exa verify failed: ${err.message}`);
+    console.log(`    Warning: claim search failed: ${err.message}`);
     return null;
   }
 }

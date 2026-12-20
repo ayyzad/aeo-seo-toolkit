@@ -117,16 +117,18 @@ describe('normalizeApifyItem tiktok', () => {
 });
 
 describe('buildActorInput', () => {
-  it('builds instagram directUrls', () => {
-    const input = buildActorInput(brewlineIg, 15);
-    expect(input.directUrls).toEqual(['https://www.instagram.com/brewline/']);
-    expect(input.resultsLimit).toBe(15);
+  it('reads instagram posts by handle', () => {
+    expect(buildActorInput(brewlineIg, 15)).toEqual({
+      provider: 'scrapecreators',
+      capability: 'instagram/user-posts',
+      options: { handle: 'brewline', trim: true },
+    });
   });
 
-  it('builds tiktok profiles and asks for subtitles', () => {
-    const input = buildActorInput(grindhouseTt, 10);
-    expect(input.profiles).toEqual(['grindhouse_coffee']);
-    expect(input.shouldDownloadSubtitles).toBe(true);
+  it('reads tiktok videos by handle, and a later page by cursor', () => {
+    const call = buildActorInput(grindhouseTt, 10, '1700000000000');
+    expect(call.capability).toBe('tiktok/user-videos');
+    expect(call.options).toMatchObject({ handle: 'grindhouse_coffee', max_cursor: '1700000000000' });
   });
 });
 
