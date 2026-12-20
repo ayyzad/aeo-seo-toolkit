@@ -166,6 +166,27 @@ export function findSame(ledger, input) {
   return all.find((x) => !CLOSED.includes(x.status)) ?? all[0] ?? null;
 }
 
+/** The seed each ontology decision type comes from: a type is only judged when its seed was loaded for the run. */
+const SEED_OF = { "aeo-gap": "aeo", "product-gap": "store", "local-gap": "local" };
+
+/**
+ * Untouched suggestions the latest decisions no longer back: the analysis stopped finding the problem (a fact
+ * corrected, a page fixed, a check that was wrong). Held-back decisions still back their action. Only
+ * `suggested` actions from a decision type whose seed this report loaded; anything someone acted on stays.
+ */
+export function staleSuggestions(ledger, report, inputOf) {
+  const loaded = new Set(report.seedsLoaded ?? []);
+  const backed = new Set();
+  for (const d of [...(report.decisions ?? []), ...(report.suppressed ?? []).map((x) => x.decision)]) {
+    const a = findSame(ledger, inputOf(d));
+    if (a) backed.add(a.id);
+  }
+  return ledger.actions.filter((a) => {
+    const type = a.source?.startsWith("ontology:") ? a.source.slice("ontology:".length) : null;
+    return a.status === "suggested" && type && loaded.has(SEED_OF[type]) && !backed.has(a.id);
+  });
+}
+
 export function upsert(ledger, input, { source = "aeo", runRef } = {}) {
   const a = canonicalize(ledger.site, { ...input });
   a.key = actionKey(a);
@@ -176,6 +197,7 @@ export function upsert(ledger, input, { source = "aeo", runRef } = {}) {
     existing.evidence = a.evidence ?? existing.evidence;
     existing.why = a.why ?? existing.why;
     existing.impact = a.impact ?? existing.impact;
+    existing.score = a.score ?? existing.score;
     existing.promptIds = [...new Set([...(existing.promptIds ?? []), ...(a.promptIds ?? [])])];
     // Same work on another page (a fact stated on several pages): one action, every page listed.
     if (a.target && existing.target && a.target !== existing.target) existing.alsoOn = [...new Set([...(existing.alsoOn ?? []), a.target])];
@@ -462,6 +484,7 @@ async function syncOntology() {
     why: d.reasons?.[0] ?? null,
     evidence: [...(d.reasons ?? []), ...(d.evidence ?? []).map((e) => `(${e.source}) ${e.summary}`)],
     impact: d.score >= 0.7 ? "high" : d.score >= 0.45 ? "medium" : "low",
+    score: d.score,
   });
   res.folded = 0;
   res.capped = 0;
@@ -507,6 +530,11 @@ async function syncOntology() {
     else res.refused++;
     const draft = draftFor(d.kind, r.action.target);
     if (draft && ["added", "updated"].includes(r.result)) (r.action.draft = { title: draft.title, why: draft.why, details: draft.details, from: seedSource }), res.drafted++;
+  }
+  for (const a of staleSuggestions(ledger, report, inputOf)) {
+    const why = "the latest decisions no longer back it";
+    res.retired.push(`${a.id} ${a.tactic} ${(a.target ?? "").slice(8, 70)}: ${why}`);
+    if (!dry) (a.status = "superseded"), event(a, "superseded", `retired: ${why}`);
   }
   if (!dry) await saveLedger(ledger);
   console.log(JSON.stringify({ site, dryRun: dry, decisions: report.decisions.length, heldBackByLedger: report.suppressed?.length ?? 0, added: res.added.length, updated: res.updated, foldedAsEvidence: res.folded, overTheCapThisRun: res.capped, retired: res.retired, withDraftCopy: res.drafted, skippedBelowScoreOrInformational: res.skipped, refused: res.refused }, null, 2));
@@ -820,6 +848,13 @@ async function learn() {
 }
 
 // ---- List and mark ---------------------------------------------------------------------------------
+/** Best first: the person's priority when `prioritize` set one, then the decision's impact and score, then the oldest. */
+export function byRank(x, y) {
+  const order = Object.keys(PRIORITIES);
+  const p = (a) => (a.priority && order.includes(a.priority) ? order.indexOf(a.priority) : order.length);
+  const i = (a) => ({ high: 0, medium: 1, low: 2 })[a.impact] ?? 3;
+  return p(x) - p(y) || i(x) - i(y) || (y.score ?? 0) - (x.score ?? 0) || String(x.createdAt ?? "").localeCompare(String(y.createdAt ?? ""));
+}
 async function list() {
   const ledger = await loadLedger();
   const s = arg("status");
@@ -827,8 +862,9 @@ async function list() {
     .filter((a) => !s || (s === "open" ? OPEN.includes(a.status) : a.status === s))
     .filter((a) => !flag("due") || (a.checks ?? []).some((c) => c.verdict === "pending" && c.due <= today()))
     .filter((a) => !arg("execution") || a.execution === arg("execution"))
-    .filter((a) => !arg("priority") || a.priority === arg("priority"));
-  for (const a of rows) console.log(`${a.id}  ${a.status.padEnd(11)} ${(a.priority ?? "-").padEnd(24)} ${(a.execution ?? "-").padEnd(25)} ${a.kind}/${a.tactic ?? "?"}  ${a.title.slice(0, 90)}`);
+    .filter((a) => !arg("priority") || a.priority === arg("priority"))
+    .sort(byRank);
+  for (const a of rows) console.log(`${a.id}  ${a.status.padEnd(11)} ${(a.priority ?? a.impact ?? "-").padEnd(24)} ${(a.execution ?? "-").padEnd(25)} ${a.kind}/${a.tactic ?? "?"}  ${a.title.slice(0, 90)}`);
   console.log(`${rows.length} of ${ledger.actions.length}`);
 }
 async function mark() {
