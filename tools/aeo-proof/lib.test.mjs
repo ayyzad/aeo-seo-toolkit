@@ -40,3 +40,35 @@ describe("aeo-proof keys", () => {
     expect(keys).toEqual({ a: "from-file", f: "fc" });
   });
 });
+
+describe("own pages and sitemaps", () => {
+  const res = (status, body, type) => ({ ok: status === 200, status, headers: { get: () => type }, text: async () => body });
+  const scrape = async (url) => ({ markdown: `scraped ${url}` });
+
+  it("uses the site's markdown copy when it serves one", async () => {
+    const { ownPageMarkdown } = await import("./lib.mjs");
+    const get = async () => res(200, "# Hours\nOpen daily", "text/markdown; charset=utf-8");
+    expect(await ownPageMarkdown("https://brewline.example", "https://brewline.example/pages/hours", { get, scrape })).toEqual({ markdown: "# Hours\nOpen daily", native: true });
+  });
+
+  it("reads the page through Firecrawl when the .md copy is missing or is HTML", async () => {
+    const { ownPageMarkdown } = await import("./lib.mjs");
+    const missing = async () => res(404, "Not Found", "text/plain");
+    const html = async () => res(200, "<!doctype html><html>…</html>", "text/html");
+    const url = "https://brewline.example/pages/hours";
+    expect(await ownPageMarkdown("https://brewline.example", url, { get: missing, scrape })).toEqual({ markdown: `scraped ${url}`, native: false });
+    expect((await ownPageMarkdown("https://brewline.example", "https://brewline.example/", { get: html, scrape })).native).toBe(false);
+  });
+
+  it("follows a sitemap index into its child sitemaps", async () => {
+    const { readSitemap } = await import("./lib.mjs");
+    const files = {
+      "https://brewline.example/sitemap.xml": `<sitemapindex><sitemap><loc>https://brewline.example/sitemap_pages_1.xml?from=1&amp;to=9</loc></sitemap><sitemap><loc>https://brewline.example/sitemap_products_1.xml</loc></sitemap></sitemapindex>`,
+      "https://brewline.example/sitemap_pages_1.xml?from=1&to=9": `<urlset><url><loc>https://brewline.example/pages/hours</loc></url></urlset>`,
+      "https://brewline.example/sitemap_products_1.xml": `<urlset><url><loc> https://brewline.example/products/compact </loc></url></urlset>`,
+    };
+    const get = async (u) => files[u] ?? "";
+    expect(await readSitemap("https://brewline.example/sitemap.xml", { get })).toEqual(["https://brewline.example/pages/hours", "https://brewline.example/products/compact"]);
+    expect(await readSitemap("https://brewline.example/sitemap_pages_1.xml?from=1&to=9", { get })).toEqual(["https://brewline.example/pages/hours"]);
+  });
+});

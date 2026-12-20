@@ -134,6 +134,30 @@ export async function scrapeMarkdown(url, { proxy } = {}) {
 }
 
 /**
+ * One of our own pages as markdown. A few sites serve a markdown copy (`<path>.md`, or the home page with
+ * Accept: text/markdown); most (Shopify, WordPress) answer with a 404 or the HTML page, and then the page
+ * is read through Firecrawl (1 credit). `native` = the site served markdown itself.
+ */
+export async function ownPageMarkdown(site, url, { get = fetch, scrape = scrapeMarkdown } = {}) {
+  const path = new URL(url).pathname.replace(/\/$/, "");
+  const r = await get(path ? `${site}${path}.md` : `${site}/`, { headers: { Accept: "text/markdown" } }).catch(() => null);
+  if (r?.ok && !/html/i.test(r.headers?.get?.("content-type") ?? "")) {
+    const text = await r.text();
+    if (text.trim() && !/^\s*<(!doctype|html)/i.test(text)) return { markdown: text, native: true };
+  }
+  return { markdown: (await scrape(url)).markdown ?? "", native: false };
+}
+
+/** The <loc> URLs of a sitemap. A sitemap index is followed into its child sitemaps (Shopify, Yoast). */
+export async function readSitemap(url, { get = (u) => fetch(u).then((r) => (r.ok ? r.text() : ""), () => ""), maxChildren = 20 } = {}) {
+  const locs = (xml) => [...xml.matchAll(/<loc>\s*([^<]+?)\s*<\/loc>/g)].map((m) => m[1].replace(/&amp;/g, "&"));
+  const xml = await get(url);
+  if (!/<sitemapindex[\s>]/i.test(xml)) return locs(xml);
+  const children = await Promise.all(locs(xml).slice(0, maxChildren).map(async (c) => locs(await get(c))));
+  return children.flat();
+}
+
+/**
  * A Reddit thread's status and comments, through Firecrawl's library (1–2 credits).
  * Reddit refuses direct requests. Returns { archived, locked, createdAt, comments, text } or { error }.
  */
