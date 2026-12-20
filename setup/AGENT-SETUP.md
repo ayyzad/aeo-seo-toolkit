@@ -70,6 +70,10 @@ Then put 5-10 starter articles in `queues/<content type>/queue.json`, chosen fro
 
 ### 9. `ontology/maps/facts.json` and `pages.json`
 - `facts`: 5-15 verified statements about the business: `id` (`F1`, `F2`, ...), `text`, `section`, `source` (URL you read). Prefer facts an AI engine could get wrong: prices, limits, availability, warranty, who it is for.
+  A fact is read as complete: every answer that adds to it is marked wrong. So never write a list (opening
+  hours, prices, plans, countries) that leaves an item out. Give the whole list, or leave the fact out. When
+  two pages disagree, read both again (an appointment time is not an opening time), and cite the page the fact
+  is taken from.
 - `misconceptions`: leave `[]`. They are added later, from what AI engines actually say in the first scan.
 - `pages.json`: the canonical URL of each key page and any URL that redirects to it.
 
