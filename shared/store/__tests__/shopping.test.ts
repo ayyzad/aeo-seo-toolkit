@@ -10,7 +10,8 @@ describe('shopping results', () => {
   it('reads product cards under their usual field names and finds our listing', () => {
     const data = {
       shoppingCards: [
-        { title: 'Steamwell Mini', price: '$399.00', merchant: 'Steamwell', link: 'https://steamwell.example/mini' },
+        // The recorded shape: price as an object, the seller as `store`, no link.
+        { title: 'Steamwell Mini', position: 1, price: { value: 399, currency: 'USD', raw: '$399.00' }, store: 'Steamwell', rating: 4.3, reviews: '3.7K' },
         { name: 'Grindhouse One', extractedPrice: 429, source: 'Grindhouse' },
         { title: 'Brewline Compact', price: '$449.00', seller: 'Kitchen Mart', url: 'https://shop.brewline.example/compact' },
       ],

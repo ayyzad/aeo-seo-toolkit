@@ -16,6 +16,11 @@ task, and two machines never fight over a file in git.
 3. Apply the schema (safe to run again): `npm run ledger -- db-init`.
 4. Check: `npm run doctor` shows `database reachable, ledger schema applied`.
 
+On a network with an allowlist (a cloud sandbox, a company proxy): the toolkit talks to Neon over HTTPS, and the
+host it calls is the region's API host, not the one in the connection string. For
+`ep-xxx.c-17.us-east-1.aws.neon.tech` that is `api.c-17.us-east-1.aws.neon.tech`. If Node ignores your proxy, run
+with `NODE_USE_ENV_PROXY=1` (Node 22.21 or later).
+
 ## What lives where
 
 | Table | Holds | Written by |

@@ -1,7 +1,9 @@
 /**
  * Shopping results for an online store, through Firecrawl's library: the product cards on a Google results page
  * (cloro search/google, `shoppingCards`, 5 credits a query). Pure: builds the calls and reads the results.
- * The card fields are not in the published contract, so the reader accepts the usual names for each.
+ * Card shape, recorded 2026-12-20: { title, position, category, price: { value, currency, raw }, store, rating,
+ * reviews, thumbnail, productResultToken }. Cards carry no link, so ours is matched on the store name. The reader
+ * also accepts other common names, in case the provider changes them.
  */
 import type { AlexandriaCall } from '../lib/alexandria.js';
 import type { ShoppingListing, ShoppingResult } from './types.js';
@@ -14,6 +16,18 @@ const str = (...vs: unknown[]) => {
   for (const v of vs) if (typeof v === 'string' && v.trim()) return v.trim();
   return null;
 };
+/** "$449.00", or { raw: "$449.00" }, or { value: 449, currency: "USD" }. */
+function priceOf(p: unknown): string | null {
+  if (typeof p === 'string') return p.trim() || null;
+  if (typeof p === 'number') return String(p);
+  if (p && typeof p === 'object') {
+    const o = p as Record<string, unknown>;
+    if (typeof o.raw === 'string' && o.raw.trim()) return o.raw.trim();
+    if (o.value != null) return `${o.value}${o.currency ? ` ${o.currency}` : ''}`;
+  }
+  return null;
+}
+
 const hostOf = (u: string | null | undefined) => {
   if (!u) return '';
   try {
@@ -42,7 +56,7 @@ export function parseShopping(query: string, data: unknown, ownNames: string[], 
       title: str(c.title, c.name) ?? '',
       rank: typeof c.position === 'number' ? c.position : i + 1,
       seller,
-      price: str(c.price, c.extractedPrice != null ? String(c.extractedPrice) : null),
+      price: priceOf(c.price) ?? (c.extractedPrice != null ? String(c.extractedPrice) : null),
       url,
       own: false,
     };

@@ -66,6 +66,8 @@ async function exportSite(site: string) {
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, unpacked);
   }
+  // A site with no run data yet still gets data/index.md ("0 files"), so the folder must exist.
+  mkdirSync(join(out, 'data'), { recursive: true });
   const index = [...heads].sort(([a], [b]) => a.localeCompare(b)).map(([p, h]) => `| ${p} | ${(h.size / 1024).toFixed(0)} KB | ${h.updatedAt?.slice(0, 10) ?? ''} | ${h.updatedBy ?? ''} |`);
   writeFileSync(
     join(out, 'data', 'index.md'),
