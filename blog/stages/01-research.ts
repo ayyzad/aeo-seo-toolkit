@@ -67,7 +67,7 @@ export async function runResearch(ctx: StageContext): Promise<void> {
       : `${query} statistics data findings`;
     if (options.verbose) {
       const source = paaQuestions.length > 0 ? 'PAA-informed' : 'fallback';
-      console.log(chalk.dim(`    Exa search (${source}): "${exaQuery}"`));
+      console.log(chalk.dim(`    Web search (${source}): "${exaQuery}"`));
     }
     const exaPages = await exaSearchFacts(exaQuery, 3);
     for (const page of exaPages) {
@@ -75,7 +75,7 @@ export async function runResearch(ctx: StageContext): Promise<void> {
       scrapedPages.push(page);
     }
     if (options.verbose && exaPages.length > 0) {
-      console.log(chalk.dim(`    Exa boost: +${exaPages.length} pages`));
+      console.log(chalk.dim(`    Web search boost: +${exaPages.length} pages`));
     }
   }
 

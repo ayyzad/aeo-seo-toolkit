@@ -168,9 +168,9 @@ async function scanSite(siteId: string, clusterFilter?: string): Promise<void> {
     console.log(chalk.dim('  OPENAI_API_KEY not set — scanning with Gemini only'));
   }
   if (!useAio) {
-    console.log(chalk.dim('  DataForSEO not set — skipping Google AI Overviews'));
+    console.log(chalk.dim('  FIRECRAWL_API_KEY not set — skipping Google AI Overviews'));
   } else {
-    console.log(chalk.dim('  Google AI Overviews via DataForSEO (scored separately from chat engines)'));
+    console.log(chalk.dim('  Google AI Overviews via Firecrawl, 7 credits each (scored separately from chat engines)'));
   }
 
   // Scan each benchmark

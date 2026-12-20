@@ -45,7 +45,7 @@ const verbose = Boolean(args.verbose);
 const force = Boolean(args.force);
 
 async function main() {
-  console.log(chalk.bold(`\n=== Competitor Content Intel (Exa) — ${siteId} ===\n`));
+  console.log(chalk.bold(`\n=== Competitor Content Intel (Firecrawl search) — ${siteId} ===\n`));
 
   const config = loadCompetitorContentConfig(siteId);
   const queries = buildExaQueries(config).filter((q) =>
@@ -53,7 +53,7 @@ async function main() {
   );
 
   console.log(chalk.cyan('Config'));
-  console.log(chalk.dim(`  Engine: Exa semantic search (+ contents)`));
+  console.log(chalk.dim(`  Engine: Firecrawl web search (+ page contents)`));
   console.log(chalk.dim(`  Competitors: ${config.competitors.map((c) => c.name).join(', ')}`));
   console.log(chalk.dim(`  Queries: ${queries.length} (base + per-brand probes)`));
   console.log(chalk.dim(`  Firecrawl fallback: ${config.firecrawlFallback && !skipFirecrawl ? 'on' : 'off'}`));
@@ -74,7 +74,7 @@ async function main() {
     process.exit(1);
   }
 
-  console.log(chalk.cyan('Discovering content via Exa…\n'));
+  console.log(chalk.cyan('Discovering content via Firecrawl search…\n'));
   const snapshot = await scanCompetitorContent({
     siteId,
     skipFirecrawl,

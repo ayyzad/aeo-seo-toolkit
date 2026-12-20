@@ -105,7 +105,7 @@ function loadBrandDomains(site: string): BrandDomain[] {
 }
 
 async function main() {
-  console.log(chalk.bold(`\n=== Keyword Intel (DataForSEO Labs) — ${siteId} ===\n`));
+  console.log(chalk.bold(`\n=== Keyword Intel (DataForSEO tools via Firecrawl) — ${siteId} ===\n`));
   console.log(
     chalk.dim(
       'Weekly manual tool → writes keyword-intel-snapshots/ → feed into `npm run intelligence`\n',

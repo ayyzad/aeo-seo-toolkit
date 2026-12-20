@@ -60,7 +60,7 @@ export async function checkCoverage(
       }
       const siteAppears = serp.organic.some((r: any) => r.url.includes(siteDomain));
       if (siteAppears) {
-        console.log(chalk.dim(`    Serper overlap: "${target.questions}" — site already ranks, skipping`));
+        console.log(chalk.dim(`    Google overlap: "${target.questions}" — site already ranks, skipping`));
         return null;
       }
       const serpHosts = hostsFromUrls((serp.organic ?? []).map((r: { url: string }) => r.url));

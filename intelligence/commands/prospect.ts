@@ -100,7 +100,7 @@ async function main() {
         resourceUrls.set(host, list);
       }
     } catch (err: any) {
-      console.log(chalk.yellow(`  Serper "${q}": ${String(err?.message).slice(0, 100)}`));
+      console.log(chalk.yellow(`  Google search "${q}": ${String(err?.message).slice(0, 100)}`));
     }
   }
 

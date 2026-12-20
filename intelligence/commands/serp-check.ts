@@ -242,7 +242,7 @@ async function main() {
 
   const useAio = isDataForSeoConfigured();
   if (!useAio) {
-    console.log(chalk.yellow(`  DataForSEO unset — no AI Overview check (the Google search does not request it; treat absence as inconclusive).`));
+    console.log(chalk.yellow(`  FIRECRAWL_API_KEY unset — no AI Overview check (treat absence as inconclusive).`));
   }
 
   const results: SerpDiagnosis[] = [];
@@ -412,10 +412,10 @@ async function main() {
   if (aio.length === 0) {
     const viaDfs = results.some((r) => r.aioSource === 'dataforseo');
     if (viaDfs) {
-      console.log(chalk.dim(`\n  No AI Overview present (DataForSEO) for any query checked.`));
+      console.log(chalk.dim(`\n  Google showed no AI Overview for any query checked.`));
     } else {
       console.log(chalk.dim(`\n  No AI Overview checked — treat as inconclusive, not clean. The Google search`));
-      console.log(chalk.dim(`  does not request the AI Overview block. Configure DataForSEO or spot-check by hand.`));
+      console.log(chalk.dim(`  did not request the AI Overview. Set FIRECRAWL_API_KEY or spot-check by hand.`));
     }
   }
   console.log();

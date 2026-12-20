@@ -191,7 +191,7 @@ export async function scanCompetitorContent(opts: {
         }
       } catch (err: any) {
         if (opts.verbose) {
-          console.log(chalk.yellow(`    Exa failed (${pass.label}): ${err.message?.slice(0, 100)}`));
+          console.log(chalk.yellow(`    Web search failed (${pass.label}): ${err.message?.slice(0, 100)}`));
         }
       }
     }

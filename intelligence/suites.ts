@@ -5,8 +5,8 @@
  * Classification is taken from each command's imports and header, not guessed:
  *
  *   free       Google (GSC / GA4 / URL Inspection) + content-store reads + local
- *              files. Default cheap pass. No DataForSEO / Serper / Exa /
- *              Firecrawl / Apify, and no LLM calls. Optional connectors (Singular,
+ *              files. Default cheap pass. No paid Firecrawl
+ *              calls, and no LLM calls. Optional connectors (Singular,
  *              App Store Connect) sit here too but are SKIPPED unless their env
  *              keys are set (`requiresEnv`).
  *   search     free + search paid APIs only (`keyword-intel`, `ranks`,
@@ -286,7 +286,7 @@ export const SUITE_STEPS: readonly SuiteStepDef[] = [
     script: 'optimize-content',
     from: 'free',
     cost: 'free',
-    why: 'diagnoseArticles is GSC-only; --diagnose-only returns before enhanceArticle (Claude + Serper).',
+    why: 'diagnoseArticles is GSC-only; --diagnose-only returns before enhanceArticle (Claude + Google search via Firecrawl).',
     args: ['--diagnose-only'],
     upgradeFrom: {
       'full-suite': {
@@ -329,10 +329,10 @@ export const SUITE_STEPS: readonly SuiteStepDef[] = [
     script: 'serp-check',
     from: 'search',
     cost: 'paid-api',
-    why: 'serper.ts searchGoogleRaw + optional dataforseo getAiOverview. Not ChatGPT/Gemini.',
+    why: 'serper.ts searchGoogleRaw (Cloro Google search via Firecrawl, 5 credits) + getAiOverview (+2). Not ChatGPT/Gemini.',
   },
 
-  // ── market: community / competitive paid tools (Apify + Exa) ─────────
+  // ── market: community / competitive paid tools (Firecrawl) ─────────
   {
     script: 'reddit',
     from: 'market',
@@ -344,7 +344,7 @@ export const SUITE_STEPS: readonly SuiteStepDef[] = [
     script: 'competitor-content',
     from: 'market',
     cost: 'paid-api',
-    why: 'exa.ts semantic discovery; Firecrawl only if Exa returns no body. Ontology seed.',
+    why: 'exa.ts discovery through Firecrawl web search (with page contents). Ontology seed.',
     acceptsForce: true,
   },
   {
@@ -367,21 +367,21 @@ export const SUITE_STEPS: readonly SuiteStepDef[] = [
     script: 'aeo-monitor',
     from: 'full-suite',
     cost: 'llm',
-    why: 'openai.ts + gemini-text.ts + analyzeGaps (Claude) + scrapePage (Firecrawl) + optional DataForSEO AIO.',
+    why: 'openai.ts + gemini-text.ts + analyzeGaps (Claude) + scrapePage (Firecrawl) + Google AI Overviews via Firecrawl.',
     requiresAeo: true,
   },
   {
     script: 'hydrate',
     from: 'full-suite',
     cost: 'llm',
-    why: 'hydrate/expand.ts askClaudeJson + coverage.ts Serper + score-keywords.ts DataForSEO. Writes queues, never publishes.',
+    why: 'hydrate/expand.ts askClaudeJson + coverage.ts Google search + score-keywords.ts DataForSEO tools, both via Firecrawl. Writes queues, never publishes.',
     requiresAeo: true,
   },
   {
     script: 'prospect',
     from: 'full-suite',
     cost: 'paid-api',
-    why: 'serper.ts searchGoogle + dataforseo getBacklinksSummary (--backlinks). Citation targets from aeo-history.json; skipped when AEO is paused.',
+    why: 'serper.ts searchGoogle + dataforseo getBacklinksSummary (--backlinks), both via Firecrawl. Citation targets from aeo-history.json; skipped when AEO is paused.',
     args: ['--backlinks'],
     acceptsForce: true,
     requiresAeo: true,
