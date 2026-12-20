@@ -14,11 +14,12 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { join } from "node:path";
-import { ENGINE, ENV, arg, cloro, firecrawlCredits, pool } from "./lib.mjs";
+import { ENGINE, ENV, arg, cloro, firecrawlCredits, flag, pool } from "./lib.mjs";
 
 const site = arg("site");
 if (!site || !/^[a-z0-9][a-z0-9-]*$/.test(site)) { console.error("usage: collect.mjs --site <id> [--prompts <file>] [--engines a,b]"); process.exit(2); }
-if (!ENV.FIRECRAWL_API_KEY) { console.error("FIRECRAWL_API_KEY is not set. Collecting answers goes through Firecrawl; without it use `aeo-monitor` (direct engine APIs)."); process.exit(2); }
+const dryRun = flag("dry-run");
+if (!ENV.FIRECRAWL_API_KEY && !dryRun) { console.error("FIRECRAWL_API_KEY is not set. Collecting answers goes through Firecrawl; without it use `aeo-monitor` (direct engine APIs)."); process.exit(2); }
 
 const promptsFile = arg("prompts");
 const prompts = promptsFile
@@ -40,8 +41,14 @@ if (unknown.length) { console.error(`unknown engine(s): ${unknown.join(", ")}. K
 const jobs = prompts.flatMap((p) => engines.filter((e) => e !== PERPLEXITY).map((e) => ({ prompt: p, engine: e })));
 const batches = [];
 for (let i = 0; i < jobs.length; i += 10) batches.push(jobs.slice(i, i + 10));
-const credits = jobs.length * 5;
-console.error(`${prompts.length} prompts x ${engines.length} engines: about ${credits} Firecrawl credits${engines.includes(PERPLEXITY) ? " plus Perplexity" : ""}`);
+// 5 credits an answer; the AI Overview is a Google search with the overview add-on (5 + 2).
+const credits = jobs.reduce((s, j) => s + (j.engine === "google_ai_overview" ? 7 : 5), 0);
+console.error(`${prompts.length} prompts x ${engines.length} engines: about ${credits} Firecrawl credits${engines.includes(PERPLEXITY) ? " plus Perplexity (about $0.004 an answer)" : ""}`);
+if (dryRun) {
+  console.error("Dry run: nothing collected.");
+  console.log(JSON.stringify({ dryRun: true, prompts: prompts.length, engines, credits }));
+  process.exit(0);
+}
 
 const records = [];
 let failed = 0;

@@ -5,6 +5,8 @@ description: Produce an article for a site through the pipeline (research, brief
 
 Working directory: the repo root. The pipeline calls paid APIs: say the cost and get a yes first.
 
+0. The pipeline keeps its state in `sites/<id>/data/*.db`, mirrored in the database. On a machine that did not run the
+   last pipeline step, `npm run db-sync -- pull --site <id>` first, and `npm run db-sync -- push --site <id>` after.
 1. Pick the next queued topic: `npm run next -- --site <id>` (or `npm run queue -- --site <id>` to see the queue).
 2. `npm run produce -- --site <id>` runs research, brief and draft, then writes the draft to `sites/<id>/drafts/` and pauses.
 3. Tell the person where the draft is. They rewrite the body in their own words and set `status: ready` in its frontmatter.

@@ -48,7 +48,8 @@ Output: `sites/<id>/ontology/derived/` (`graph.json`, `decisions.json`, `decisio
 
 ## 3. Decisions → ledger
 
-`npm run ledger -- sync-ontology --site <id>` turns decisions into actions in `sites/<id>/actions.json`.
+`npm run ledger -- sync-ontology --site <id>` turns decisions into actions in the database (`ledger_actions`, see
+[neon.md](neon.md)); `npm run export -- --site <id>` writes them out as JSON or Markdown.
 For each decision it asks the ledger what it already knows:
 
 - the same work is already an action → update it (never a duplicate);
@@ -57,8 +58,8 @@ For each decision it asks the ledger what it already knows:
 
 Each action moves through `suggested → in_progress → sent → done → verified` (or `dismissed`, `superseded`).
 When you mark one done, the ledger stores a baseline and schedules result checks. `ledger -- check` scores the checks
-that are due (did the wrong claim stop appearing? did clicks move?), and `ledger -- learn` writes `learnings.md`: which
-tactics worked on this site. Those measured results change the next score: a tactic that keeps working rises, one
+that are due (did the wrong claim stop appearing? did clicks move?), and `ledger -- learn` records which
+tactics worked on this site (in the database; `ledger -- export` prints them). Those measured results change the next score: a tactic that keeps working rises, one
 that doesn't falls.
 
 ## Adding a rule

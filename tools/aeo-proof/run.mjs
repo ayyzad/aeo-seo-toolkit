@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Answers -> analysis -> ontology seed, in one command.
-//   npm run aeo-analyze -- --site <id> [--source firecrawl|monitor] [--scan <aeo-scans file>] [--no-brand-index]
+//   npm run aeo-analyze -- --site <id> [--source firecrawl|monitor] [--scan <aeo-scans file>] [--no-brand-index] [--dry-run]
+// --dry-run prints what collecting the answers would cost and stops (the analysis that follows adds Claude calls and
+// about one Firecrawl scrape per cited page, which depend on the answers).
 // 1. Get the answers into sites/<id>/aeo-runs/<date>/answers.jsonl.gz, one of two ways:
 //    firecrawl (default when FIRECRAWL_API_KEY is set): collect.mjs asks the consumer apps (ChatGPT, Gemini,
 //      Google AI Mode, Copilot, AI Overviews, plus Perplexity if keyed) through Firecrawl, 5 credits an answer.
@@ -21,6 +23,14 @@ const tsx = (args) => spawnSync("npx", ["tsx", ...args], { stdio: ["inherit", "p
 
 const source = arg("source", ENV.FIRECRAWL_API_KEY && !arg("scan") ? "firecrawl" : "monitor");
 if (!["firecrawl", "monitor"].includes(source)) { console.error("--source must be firecrawl or monitor"); process.exit(2); }
+if (flag("dry-run")) {
+  if (source !== "firecrawl") { console.log("Dry run: answers would come from the newest aeo-monitor scan (no Firecrawl collection)."); process.exit(0); }
+  const d = tsx(["tools/aeo-proof/collect.mjs", "--site", site, "--dry-run"]);
+  if (d.status !== 0) process.exit(d.status ?? 1);
+  const { credits, prompts, engines } = JSON.parse(d.stdout.trim().split("\n").at(-1));
+  console.log(`Dry run: collecting ${prompts} questions from ${engines.length} engines would cost about ${credits} Firecrawl credits, plus the analysis (Claude, and a scrape per cited page).`);
+  process.exit(0);
+}
 const conv = source === "firecrawl"
   ? tsx(["tools/aeo-proof/collect.mjs", "--site", site])
   : tsx([join("tools/aeo-proof/from-scan.mjs"), "--site", site, ...(arg("scan") ? ["--scan", arg("scan")] : [])]);
