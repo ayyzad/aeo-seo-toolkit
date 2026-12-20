@@ -13,7 +13,7 @@ import { GraphBuilder } from './graph.js';
 import { loadOntologyMaps, seedMapObjects } from './maps.js';
 import { listLoadedSeeds, loadSeedJson } from './load-seeds.js';
 import { checkInvariants } from './invariants.js';
-import { synthesizeDecisions } from '../decisions/rules/seo.js';
+import { boostByPageValue, synthesizeDecisions } from '../decisions/rules/seo.js';
 import { synthesizeLocalDecisions } from '../decisions/rules/local.js';
 import { synthesizeStoreDecisions } from '../decisions/rules/store.js';
 import { foldKeywordGaps, mergeSameWork, synthesizeAeoDecisions, type AeoSeed } from '../decisions/rules/aeo.js';
@@ -126,7 +126,10 @@ export function buildIntelligence(opts: BuildIntelligenceOptions): BuildIntellig
   const canonical = loadCanonical(siteId);
   const aeo = loadSeedJson<AeoSeed>(siteId, 'aeo');
   const ownName = maps.brands.find((b) => b.role === 'own')?.name ?? siteId;
-  const aeoDecisions = aeo ? synthesizeAeoDecisions(aeo, canonical, ownName, { neverName: getSite(siteId).neverName }) : [];
+  // Work on a page that earns visits and converts ranks above the same work on a page that does not.
+  const aeoDecisions = aeo
+    ? boostByPageValue(synthesizeAeoDecisions(aeo, canonical, ownName, { neverName: getSite(siteId).neverName }), g, siteId, getSite(siteId).domain)
+    : [];
 
   // Re-check after opportunities
   const graph = g.build();
