@@ -79,7 +79,10 @@ export function checkProductPage(url: string, status: number, html: string): Pro
   }
   if (!text(p.image)) issues.push('no-image');
   if (!text(p.brand)) issues.push('no-brand');
-  if (!['sku', 'gtin', 'gtin8', 'gtin12', 'gtin13', 'gtin14', 'mpn'].some((k) => text(p[k]))) issues.push('no-identifier');
+  // A ProductGroup carries its identifiers on the variants (one per size or colour), like its offers.
+  const hasId = (n: JsonLdNode) => ['sku', 'gtin', 'gtin8', 'gtin12', 'gtin13', 'gtin14', 'mpn'].some((k) => text(n[k]));
+  const variants = ([] as unknown[]).concat(p.hasVariant ?? []).filter((v): v is JsonLdNode => Boolean(v) && typeof v === 'object');
+  if (!hasId(p) && !variants.some(hasId)) issues.push('no-identifier');
   return {
     url,
     status,

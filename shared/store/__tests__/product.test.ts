@@ -25,6 +25,14 @@ describe('checkProductPage', () => {
     const html = ld({ '@context': 'https://schema.org', '@graph': [{ ...complete, offers: { '@type': 'AggregateOffer', lowPrice: 399, priceCurrency: 'GBP', availability: 'InStock' } }] });
     expect(checkProductPage('u', 200, html)).toMatchObject({ price: '399', issues: [] });
   });
+  it('reads identifiers and offers on a ProductGroup\'s variants', () => {
+    const { sku: _s, offers, ...group } = complete;
+    const variant = (sku?: string) => ({ '@type': 'Product', name: 'Brewline Compact 1L', ...(sku ? { sku } : {}), offers });
+    const withIds = ld({ ...group, '@type': 'ProductGroup', productGroupID: 'BL-C', hasVariant: [variant('BL-C1'), variant()] });
+    expect(checkProductPage('u', 200, withIds)).toMatchObject({ price: '449.00', issues: [] });
+    const without = ld({ ...group, '@type': 'ProductGroup', productGroupID: 'BL-C', hasVariant: [variant(), variant()] });
+    expect(checkProductPage('u', 200, without).issues).toEqual(['no-identifier']);
+  });
   it('reports a page with no Product markup', () => {
     expect(checkProductPage('u', 200, '<html></html>').issues).toEqual(['no-product-markup']);
   });
