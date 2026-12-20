@@ -83,10 +83,10 @@ describe('ledgerMarkdown', () => {
   it('groups actions by status, suggested first, and escapes table cells', () => {
     const md = ledgerMarkdown('demo', [
       { id: 'a-2', status: 'done', tactic: 'fact-fix', title: 'Fix the price', target: 'https://x.test/pricing' },
-      { id: 'a-1', status: 'suggested', tactic: 'list-row-pitch', priority: 'urgent-important', title: 'Pitch A | B', subject: 'rival:acme' },
+      { id: 'a-1', status: 'suggested', driver: 'aeo+seo', tactic: 'list-row-pitch', priority: 'urgent-important', title: 'Pitch A | B', subject: 'rival:acme' },
     ]);
     expect(md.indexOf('## suggested (1)')).toBeLessThan(md.indexOf('## done (1)'));
-    expect(md).toContain('| a-1 | list-row-pitch | urgent-important | Pitch A \\| B | rival:acme |');
+    expect(md).toContain('| a-1 | AEO + SEO | list-row-pitch | urgent-important | Pitch A \\| B | rival:acme |');
     expect(md).toContain('2 actions');
   });
 });
