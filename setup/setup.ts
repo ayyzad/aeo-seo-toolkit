@@ -25,6 +25,7 @@ const argv = await yargs(hideBin(process.argv))
   .option('agent', { type: 'string', choices: ['claude', 'codex'], describe: 'which coding agent to use (default: first one found)' })
   .option('resume', { type: 'boolean', default: false, describe: 'the site is already scaffolded: run the agent + verify + scan again' })
   .option('skip-agent', { type: 'boolean', default: false, describe: 'scaffold only; fill the files yourself' })
+  .option('scaffold-only', { type: 'boolean', default: false, describe: 'for a coding agent running setup itself (SETUP.md): create sites/<id>/ from --domain and stop. No questions, no agent, no scan' })
   .option('yes', { alias: 'y', type: 'boolean', default: false, describe: 'accept defaults, no confirmations' })
   .strict().parse();
 
@@ -40,7 +41,7 @@ if (!existsSync(envFile) && !process.env.DATABASE_URL) {
 }
 if (npmRun('doctor') !== 0) {
   console.log(chalk.yellow('\n  doctor reported problems. Required keys must be set; optional ones just switch features off.'));
-  if (!argv.yes && !(await confirm({ message: 'Continue anyway?', default: false }))) process.exit(1);
+  if (!argv.yes && !argv['scaffold-only'] && !(await confirm({ message: 'Continue anyway?', default: false }))) process.exit(1);
 }
 // optional() loads .env (and .env.local) into the environment first; shell exports and cloud secrets win.
 const hasKey = (name: string) => Boolean(optional(name, ''));
@@ -60,6 +61,7 @@ let id = argv.site ?? '';
 if (argv.resume) {
   if (!id || !existsSync(siteDir(id))) { console.log(chalk.red('  --resume needs --site <id> of a scaffolded site')); process.exit(1); }
 } else {
+  if (argv['scaffold-only'] && !argv.domain) { console.log(chalk.red('  --scaffold-only needs --domain <domain>')); process.exit(1); }
   const domain = (argv.domain ?? (await input({ message: 'Domain (no https://)', validate: (v) => /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(v.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '')) || 'e.g. example.com' })))
     .trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/^www\./, '');
   console.log(chalk.dim(`  reading https://${domain}/ for the brand name and a one-line description…`));
@@ -74,6 +76,10 @@ if (argv.resume) {
   scaffoldSite({ id, brandName, domain, about, output: 'markdown', brandTerms: [...new Set([brandName.toLowerCase(), domain.split('.')[0]!])] });
   copyExampleTemplates(id);
   console.log(`  ${chalk.green('✓')} created sites/${id}/ and registered it in sites/index.ts`);
+  if (argv['scaffold-only']) {
+    console.log(`\n  Next: follow setup/AGENT-SETUP.md for site "${id}", then npm run validate-site -- --site ${id}`);
+    process.exit(0);
+  }
 }
 
 // 3. Agent

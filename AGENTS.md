@@ -17,7 +17,7 @@ actions; a ledger tracks what was done and whether it worked. Read `README.md` f
 ## Jobs, and the command for each
 | The person says | You run |
 |---|---|
-| "add a site for example.com" | `npm run setup` (or follow `setup/AGENT-SETUP.md` yourself), then `npm run validate-site -- --site <id>` |
+| "add a site for example.com" / "set this up" | follow `SETUP.md` (the `add-site` skill): you run every command, the person only logs in and pastes keys |
 | "run the weekly loop" / "what changed?" | the `weekly-loop` skill |
 | "what should I fix first?" | `npm run ledger -- list --site <id>` (ranked); explain the top few with their evidence |
 | "I did X" | `npm run ledger -- mark --site <id> --id <action id> --status done --what "<what changed>"` |

@@ -50,29 +50,19 @@ See [what the output looks like](docs/examples/).
 
 ## Quick start
 
-You need Node 22, three keys, and for the setup step [Claude Code](https://claude.com/claude-code) or
-[Codex](https://github.com/openai/codex):
+Open [Claude Code](https://claude.com/claude-code), [Codex](https://github.com/openai/codex) or any coding agent and paste:
 
-| Key | For |
-|---|---|
-| `ANTHROPIC_API_KEY` | the reasoning: setup research, reading answers, claim checks, briefs |
-| `FIRECRAWL_API_KEY` | every outside source, through Firecrawl's library: AI answers, Google results and AI Overviews, keyword and backlink data, Reddit, social, ads, maps, shopping, page scraping |
-| `DATABASE_URL` | a Postgres database ([Neon](https://neon.tech) free tier is enough): the action ledger and every scan result ([docs/neon.md](docs/neon.md)) |
-
-```bash
-git clone https://github.com/ayyzad/aeo-seo-toolkit.git
-cd aeo-seo-toolkit
-npm install
-cp .env.example .env      # add the three keys
-npm run setup
+```
+Set up the AEO + SEO toolkit for example.com. Follow https://github.com/ayyzad/aeo-seo-toolkit/blob/main/SETUP.md
 ```
 
-`npm run setup` checks the keys, creates the database tables and asks for your domain. It reads your brand
-name and a one-line description off the site; then your coding agent researches the site and writes
-everything the toolkit needs: brand kit, competitors, topic clusters, the ontology maps, and 60 to 130
-questions your customers would ask an AI assistant. You confirm the name, description and facts it found.
-It validates the files and (after you confirm the cost) runs the first scan. `sites/example-site/` is a
-complete fictional example.
+The agent does the rest: it downloads the toolkit, creates a free database for you, researches your site, and
+writes your question panel, competitors and facts. You do three things: log in to the accounts it links you to
+(Neon for the free database, Anthropic for the reasoning, Firecrawl for the AI answers), paste the two keys into a
+file it opens for you, and confirm the facts it found about your business. Then it runs a small first scan (about 250 Firecrawl
+credits, only after you say yes) and shows you the first actions, best first.
+
+Prefer the terminal? `git clone`, `npm install`, `npm run setup` does the same with prompts.
 
 **What lives where.** The files you edit (site config, brand kit, question panel, ontology maps, clusters,
 queues) stay in the repo and are committed once, at setup. Everything a run produces (AI answers, Search
